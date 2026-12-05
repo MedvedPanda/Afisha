@@ -6,6 +6,8 @@ from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from io import BytesIO
 import json
+from html import escape
+import os
 from pathlib import Path
 import re
 import shutil
@@ -13,9 +15,10 @@ import time
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from lxml import html
+from lxml import etree, html
 from PIL import Image, ImageOps
 from schedule import parse_dates
+from venues import english_venue, venue_from_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 CHANNEL = "afisha_shanghai"
@@ -25,28 +28,64 @@ DATE_MARK = re.compile(r"^(?:[📆📅🗓]\ufe0f?\s*|(?:Даты?|Когда)\s
 EMOJI = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\u200d\ufe0f]+")
 CATEGORIES = {
     "Выставки": r"выставк|выставоч|фотовыстав|экспозиц|#музей|exhibition",
-    "Сцена": r"балет|спектакл|мюзикл|театр|стендап|stand[ -]?up|опера\b|ледовое шоу",
+    "Театр": r"балет|спектакл|мюзикл|театр|стендап|stand[ -]?up|опера\b|ледовое шоу",
     "Музыка": r"концерт|#музыка|джаз|клубная ночь|\bтур\b|рейв",
-    "Маркеты": r"ярмарк|маркет|christmas market",
+    "Ярмарки": r"ярмарк|маркет|christmas market",
     "Спорт": r"марафон|чемпионат|теннис|#спорт",
     "Фестивали": r"фестивал",
 }
 
 
-def read_url(url):
-    for attempt in range(3):
+def read_url(url, attempts=3, timeout=35):
+    for attempt in range(attempts):
         try:
             req = Request(url, headers={"User-Agent": "MedvedPandaAfisha/1.0 (public channel reader)"})
-            with urlopen(req, timeout=35) as response:
+            with urlopen(req, timeout=timeout) as response:
                 return response.read()
         except OSError:
-            if attempt == 2:
+            if attempt + 1 == attempts:
                 raise
             time.sleep(2 ** attempt)
 
 
 def clean(text):
     return " ".join(EMOJI.sub("", text).split()).strip()
+
+
+def reaction_count(node):
+    items = node.xpath('.//*[contains(concat(" ",normalize-space(@class)," ")," tgme_reaction ")]')
+    counts = ["".join(item.xpath("./text()")).strip().replace("\u00a0", "").replace(" ", "") for item in items]
+    if counts and all(re.fullmatch(r"[0-9]+", count) for count in counts):
+        return sum(map(int, counts))
+    return None
+
+
+def discussion_count(raw, pid):
+    doc = html.fromstring(raw.decode("utf-8"))
+    links = doc.xpath('//*[contains(@class,"tgme_post_discussion_header")]//a/@href')
+    if f"https://t.me/{CHANNEL}/{pid}" not in links:
+        return None
+    for script in doc.xpath("//script/text()"):
+        match = re.search(r"TWidgetDiscussion\.init\((\{[^\n]*\})\);", script)
+        if match:
+            count = json.loads(match[1]).get("comments_cnt")
+            return count if type(count) is int and count >= 0 else None
+    return None
+
+
+def add_comments(events, prior=()):
+    previous = {e["postId"]: e.get("comments") for e in prior}
+    def read_count(pid):
+        try:
+            raw = read_url(f"https://t.me/{CHANNEL}/{pid}?embed=1&discussion=1", attempts=2, timeout=10)
+            count = discussion_count(raw, pid)
+        except (OSError, ValueError, etree.ParserError):
+            count = None
+        return pid, count if count is not None else previous.get(pid)
+    with ThreadPoolExecutor(4) as pool:
+        counts = dict(pool.map(read_count, sorted({event["postId"] for event in events})))
+    for event in events:
+        event["comments"] = counts[event["postId"]]
 
 
 def parse_page(raw):
@@ -75,7 +114,7 @@ def parse_page(raw):
             match = re.search(r"background-image:\s*url\(['\"]?(https://[^'\")]+)", el.get("style", ""))
             if match and re.fullmatch(r"cdn\d*\.(?:telesco\.pe|telegram-cdn\.org)|cdn\d*\.cdn-telegram\.org", urlparse(match[1]).hostname or ""):
                 photos.append(match[1])
-        posts[pid] = (published, lines, photos)
+        posts[pid] = (published, lines, photos, reaction_count(node))
     if not posts:
         raise RuntimeError("Telegram returned no identifiable channel posts")
     return posts
@@ -95,6 +134,12 @@ def weekday_mask(lines):
 
 
 def classify(title, lines):
+    for line in lines:
+        label = re.fullmatch(r"(?:Категория|Рубрика)\s*:\s*([^\W\d_][\w -]{0,39})", clean(line), re.I)
+        if label:
+            name = label[1].strip()
+            aliases = {"маркеты": "Ярмарки", "сцена": "Театр"}
+            return aliases.get(name.casefold(), name[:1].upper() + name[1:].lower())
     for sample in (title, " ".join(s for s in lines if s.startswith("#")), " ".join(lines)):
         for category, pattern in CATEGORIES.items():
             if re.search(pattern, sample, re.I):
@@ -103,7 +148,7 @@ def classify(title, lines):
 
 
 def events_for(pid, post):
-    published, lines, photos = post
+    published, lines, photos, reactions = post
     if not lines or not photos:
         return []
     title = clean(lines[0])
@@ -120,11 +165,11 @@ def events_for(pid, post):
             if at < 0 or date_at < 0 or date_at - at > len(name) + 75 or photo_number > len(photos):
                 continue
             venue = ""
-            if category == "Маркеты":
+            if category == "Ярмарки":
                 nearby = source[date_at:].split("📍", 1)
                 if len(nearby) == 2:
                     venue = re.split(r"[🎟🎫]|\s\(.*|[。]|\.\s", nearby[1].strip(), 1)[0]
-            specs.append((name, label, photo_number, category, clean(venue), list(range(7))))
+            specs.append((name, label, photo_number, category, english_venue(clean(venue)), list(range(7))))
     else:
         date_lines = [DATE_MARK.sub("", line) for line in lines if DATE_MARK.match(line)]
         if len(date_lines) != 1:
@@ -134,6 +179,7 @@ def events_for(pid, post):
         venue = next((clean(re.sub(r"^адрес:\s*", "", clean(s), flags=re.I)) for s in lines if s.startswith("📍")), "")
         if re.search(r"\b(ханг?чжоу|пекин|сучжоу|hangzhou|beijing|suzhou)\b", venue, re.I):
             return []
+        venue = next((venue_from_lines(lines, i) for i, s in enumerate(lines) if s.startswith("📍")), "")
         category = classify(title, lines)
         specs.append((title, date_lines[0], 1, category, venue, weekday_mask(lines)))
     events = []
@@ -141,7 +187,7 @@ def events_for(pid, post):
         spans = parse_dates(label, published)
         if spans and weekdays:
             events.append(dict(id=f"{pid}-{photo}", postId=pid, title=title, category=category,
-                               venue=venue, dateLabel=label, spans=spans, weekdays=weekdays,
+                               venue=venue, dateLabel=label, spans=spans, weekdays=weekdays, reactions=reactions,
                                published=published.isoformat(), url=f"https://t.me/{CHANNEL}/{pid}",
                                sourcePhoto=photos[photo-1]))
     return events
@@ -188,7 +234,17 @@ def collect(today, prior, cache=None):
 def build(out, prior=None, cache=None):
     now = datetime.now(SHANGHAI)
     events = collect(now.date(), prior or [], cache)
+    add_comments(events, prior or [])
     shutil.copytree(ROOT / "site", out, dirs_exist_ok=True)
+    endpoint = os.environ.get("LAUNCH_ENDPOINT", "").strip()
+    if endpoint:
+        address = urlparse(endpoint)
+        if (address.scheme != "https" or not address.hostname or address.username or address.password
+                or address.query or address.fragment or address.path != "/launch"):
+            raise ValueError("LAUNCH_ENDPOINT must be a public HTTPS URL ending in /launch")
+        index = out / "index.html"
+        index.write_text(index.read_text("utf-8").replace('name="launch-endpoint" content=""',
+                         f'name="launch-endpoint" content="{escape(endpoint, quote=True)}"'), "utf-8")
     media = out / "media"
     media.mkdir(exist_ok=True)
 

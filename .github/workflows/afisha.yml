@@ -31,7 +31,11 @@ jobs:
           npm ci --ignore-scripts
       - name: Test channel schedules
         run: python -m unittest discover -s tests -v
+      - name: Verify launch accounting
+        run: node --test tests/launches.mjs
       - name: Build from the public channel
+        env:
+          LAUNCH_ENDPOINT: ${{ vars.LAUNCH_ENDPOINT }}
         shell: bash
         run: |
           status=$(curl -sSL --retry 3 --max-time 35 -o "$RUNNER_TEMP/prior.json" -w '%{http_code}' https://enamin33.github.io/MedvedPandaAfisha/events.json)

@@ -32,4 +32,4 @@
 <symbol id="send" viewBox="0 0 24 24"><path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" />
   <path d="M20.7 3.3 9.34 14.66" /></symbol>
 <symbol id="clock-3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" />
-  <path d="M12 6v6h4" /></symbol></svg>
+  <path d="M12 6v6h4" /></symbol><symbol id="heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></symbol><symbol id="message-circle" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-9.5 9 9.5 9.5 0 0 1-4-.9L3 21l1.4-4.4a9 9 0 1 1 16.6-5.1Z"/></symbol></svg>

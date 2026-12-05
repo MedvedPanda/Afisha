@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve, extname, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {nextDay, today, weekend} from '../site/dates.js';
+import {dateLabel, nextDay, today} from '../site/dates.js';
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE) : 'playwright-core');
 const root = resolve(process.argv[2] || 'dist');
 const data = JSON.parse(await readFile(resolve(root,'events.json'),'utf8'));
@@ -30,7 +30,12 @@ try {
   const cards = page.locator('.card');
   const expected = data.events.filter(e=>nextDay(e,today()));
   assert.equal(await cards.count(),expected.length);
-  const hrefs = await cards.evaluateAll(a=>a.map(x=>x.href));
+  assert.equal(await page.locator('#sort').inputValue(),'popular');
+  assert.equal(await page.locator('#sort option:checked').textContent(),'По количеству лайков');
+  const score=e=>e.reactions ?? -1;
+  const popular=[...expected].sort((a,b)=>score(b)-score(a)||b.postId-a.postId);
+  assert.deepEqual(await cards.locator('h2').allTextContents(),popular.map(e=>e.title));
+  const hrefs = await cards.locator('.post-link').evaluateAll(a=>a.map(x=>x.href));
   for (const event of expected) {
     assert.equal(event.url,'https://t.me/afisha_shanghai/'+event.postId);
     assert(hrefs.includes(event.url));
@@ -40,38 +45,52 @@ try {
   if (expected.length) {
     await cards.first().locator('img').evaluate(img=>img.decode());
     const before = await page.locator('header').boundingBox();
-    await page.locator('main').evaluate(n=>{n.scrollTop=n.scrollHeight;});
-    assert.deepEqual(await page.locator('header').boundingBox(),before);
+    const titleSize = () => page.locator('h1').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+    const expandedTitle = await titleSize();
+    if (await page.locator('main').evaluate(n=>n.scrollHeight-n.clientHeight>220)) {
+      await page.locator('main').evaluate(n=>{n.scrollTop=n.scrollHeight;});
+      await page.waitForSelector('header.compact');
+      await page.locator('header').evaluate(h=>Promise.all(h.getAnimations({subtree:true}).map(a=>a.finished)));
+      assert((await page.locator('header').boundingBox()).height < before.height);
+      assert.equal(await page.locator('#search').isVisible(),false);
+      assert.equal(await page.locator('.channels').evaluate(n=>n.inert && n.offsetHeight===0),true);
+      assert((await titleSize()) < expandedTitle);
+      assert(await page.locator('#date-label').isVisible());
+    }
     assert.equal(await page.evaluate(()=>window.scrollY),0);
     await page.locator('main').evaluate(n=>{n.scrollTop=0;});
     const sample = expected[0];
     await page.locator('#search').fill(sample.title);
+    assert.equal(await page.locator('.channels').evaluate(n=>n.inert),false);
     assert((await cards.allTextContents()).some(t=>t.includes(sample.title)));
-    await page.selectOption('#category',sample.category);
+    await page.getByRole('button',{name:sample.category,exact:true}).click();
     assert((await page.locator('.kicker').allTextContents()).every(c=>c===sample.category));
     await page.locator('#search').fill('несуществующий-запрос-000');
     assert.equal(await cards.count(),0);
     await page.getByRole('button',{name:'Сбросить фильтры'}).click();
   }
-  await page.locator('[data-period=today]').click();
-  assert.equal(await cards.count(),data.events.filter(e=>nextDay(e,today(),today())).length);
-  await page.locator('[data-period=weekend]').click();
-  assert.equal(await cards.count(),data.events.filter(e=>nextDay(e,...weekend(today()))).length);
+  const day = page.locator('[data-date="'+today()+'"]');
   await page.locator('#calendar-open').click();
-  await page.locator('[data-date="'+today()+'"]').click();
-  await page.locator('#apply').click();
+  await day.dblclick();
+  assert.equal(await page.locator('#calendar').isVisible(),false);
+  assert.equal(await page.locator('#date-label').textContent(),dateLabel(today(),today()));
   assert.equal(await cards.count(),data.events.filter(e=>nextDay(e,today(),today())).length);
   await page.locator('#calendar-open').click();
-  await page.locator('[data-mode=range]').click();
   await page.locator('#next').click();
   const end = await page.locator('[data-date]').first().getAttribute('data-date');
   await page.locator('[data-date]').first().click();
-  await page.locator('#apply').click();
+  await page.locator('#prev').click();
+  await day.click();
+  assert.equal(await page.locator('#calendar').isVisible(),false);
+  assert.equal(await page.locator('#date-label').textContent(),dateLabel(today(),end));
   assert.equal(await cards.count(),data.events.filter(e=>nextDay(e,today(),end)).length);
   await page.locator('#calendar-open').click();
-  await page.locator('#prev').click(); await page.keyboard.press('Escape');
-  assert.equal(await page.locator('dialog').isVisible(),false);
-  await page.locator('#selection').click();
+  await day.click(); await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#calendar').isVisible(),false);
+  assert.equal(await page.locator('#date-label').textContent(),dateLabel(today(),end));
+  await page.locator('#calendar-open').click();
+  await page.locator('#calendar-reset').click();
+  assert.equal(await page.locator('#date-label').textContent(),'Выбрать даты');
   await page.selectOption('#sort','date');
   const expectedOrder = expected.sort((a,b)=>nextDay(a,today()).localeCompare(nextDay(b,today())) || b.postId-a.postId);
   assert.deepEqual(await cards.locator('h2').allTextContents(),expectedOrder.map(e=>e.title));
@@ -86,7 +105,7 @@ try {
       outside:[...document.querySelectorAll('body *')].filter(n=>n.getBoundingClientRect().right>innerWidth).slice(0,8).map(n=>[n.tagName,n.id,n.className])}));
     assert(overflow.measured<=width,JSON.stringify(overflow));
     await page.locator('#calendar-open').click();
-    const r=await page.locator('dialog').boundingBox();
+    const r=await page.locator('#calendar').boundingBox();
     assert(r.x>=0 && r.x+r.width<=width && r.y>=0 && r.y+r.height<=760);
     await page.keyboard.press('Escape');
   }
@@ -98,12 +117,50 @@ try {
   await page.waitForSelector('html[data-theme=dark]');
   await page.waitForSelector('#events[aria-busy=false]');
   if (expected.length) {
-    const first = await cards.first().getAttribute('href');
-    await cards.first().click();
+    const first = await cards.first().locator('.post-link').getAttribute('href');
+    const imageBox=await cards.first().locator('img').boundingBox();
+    await page.mouse.click(imageBox.x+imageBox.width/2,imageBox.y+imageBox.height/2);
     assert(await page.evaluate(path=>window.bridgeEvents.some(([name,raw])=>name==='web_app_open_tg_link' && JSON.parse(raw).path_full===path),new URL(first).pathname));
+    const venue = page.locator('.venue').first();
+    if (await venue.count()) {
+      const address=await venue.innerText();
+      for (const [id,host,param] of [['amap','uri.amap.com','keyword'],['apple-map','maps.apple.com','daddr'],['baidu-map','api.map.baidu.com','query'],['tencent-map','apis.map.qq.com','keyword']]) {
+        const postsBefore=await page.evaluate(()=>window.bridgeEvents.filter(([k])=>k==='web_app_open_tg_link').length);
+        await venue.click();
+        assert.equal(await page.locator('#map-address').innerText(),address);
+        const link=page.locator('#'+id);
+        const url=new URL(await link.getAttribute('href'));
+        assert.equal(url.host,host);
+        assert(url.searchParams.get(param).includes(address));
+        await link.click();
+        assert(await page.evaluate(u=>window.bridgeEvents.some(([k,v])=>k==='web_app_open_link' && JSON.parse(v).url===u),url.href));
+        assert.equal(await page.evaluate(()=>window.bridgeEvents.filter(([k])=>k==='web_app_open_tg_link').length),postsBefore);
+      }
+    }
   }
   await page.evaluate(()=>window.Telegram.WebView.receiveEvent('theme_changed',{theme_params:{bg_color:'#ffffff',text_color:'#000000'}}));
   await page.waitForSelector('html[data-theme=light]');
+  const previewEndpoint='https://collector.invalid/launch';
+  const payloads=[];
+  await page.route(previewEndpoint, async route=>{
+    payloads.push(route.request().postData());
+    await route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*'}});
+  });
+  await page.route(url, async route=>{
+    const index=await readFile(resolve(root,'index.html'),'utf8');
+    await route.fulfill({contentType:'text/html',body:index.replace(/name="launch-endpoint" content="[^"]*"/,'name="launch-endpoint" content="'+previewEndpoint+'"')});
+  });
+  const sampleInit=new URLSearchParams({auth_date:'1',user:'{"id":123,"first_name":"Test"}',signature:'fixture',hash:'unused'});
+  await page.goto('about:blank');
+  await page.goto(url+'#tgWebAppPlatform=android&tgWebAppVersion=8.0&tgWebAppData='+encodeURIComponent(sampleInit));
+  await page.waitForSelector('#launch-notice',{state:'attached'});
+  await page.waitForSelector('#launch-notice:not([hidden])',{state:'attached'});
+  await page.locator('#search').fill('Шанхай');
+  await page.locator('#calendar-open').click();
+  await page.keyboard.press('Escape');
+  assert.equal(payloads.length,1);
+  assert.equal(new URLSearchParams(payloads[0]).get('signature'),'fixture');
+  assert.equal(new URLSearchParams(payloads[0]).has('hash'),false);
   assert.deepEqual(errors,[]);
   console.log('Browser checks passed. '+expected.length+' cards, local assets, search, dates, filters, scroll, Telegram bridge and themes.');
 } finally {

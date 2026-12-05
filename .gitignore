@@ -3,3 +3,7 @@ dist/
 .cache/
 .venv/
 node_modules/
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm

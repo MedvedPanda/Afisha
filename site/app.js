@@ -1,4 +1,4 @@
-import {brief, key, nextDay, today, utc, weekday, weekend} from './dates.js';
+import {dateLabel, key, nextDay, today, utc, weekday} from './dates.js';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, text) {
@@ -26,9 +26,10 @@ function theme() {
   const scheme = embedded ? tg.colorScheme : dark.matches ? 'dark' : 'light';
   document.documentElement.dataset.theme = scheme;
   const paper = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
-  document.querySelector('meta[name=theme-color]').content = paper;
+  const mast = getComputedStyle(document.documentElement).getPropertyValue('--mast').trim();
+  document.querySelector('meta[name=theme-color]').content = mast;
   if (embedded && tg.isVersionAtLeast('6.9')) {
-    tg.setHeaderColor(paper);
+    tg.setHeaderColor(mast);
     tg.setBackgroundColor(paper);
   }
 }
@@ -41,18 +42,83 @@ tg?.onEvent('viewportChanged',viewport);
 theme();
 viewport();
 if (embedded) { tg.ready(); tg.expand(); }
+const launchEndpoint = document.querySelector('meta[name="launch-endpoint"]').content;
+if (embedded && launchEndpoint && tg.initData) {
+  const signed = new URLSearchParams(tg.initData);
+  if (signed.has('signature') && signed.has('user')) {
+    signed.delete('hash');
+    $('launch-notice').hidden = false;
+    fetch(launchEndpoint, {method:'POST', body:signed, credentials:'omit', redirect:'error',
+      referrerPolicy:'no-referrer', keepalive:true}).catch(()=>{});
+  }
+}
 document.addEventListener('click', event => {
   const link = event.target.closest('a');
-  if (link && embedded && tg.isVersionAtLeast('6.1') && /^https:\/\/t\.me\/afisha_shanghai(?:\/\d+)?$/.test(link.href)) {
+  if (link && embedded && tg.isVersionAtLeast('6.1') && /^https:\/\/t\.me\/(?:afisha_shanghai(?:\/\d+)?|MedvedPandaNews)$/.test(link.href)) {
     event.preventDefault();
     tg.openTelegramLink(link.href);
   }
 });
 
-let catalog = [], period = 'all', custom = null, loaded = false;
-let draft = [], mode = 'day', viewed;
+let catalog = [], custom = null, loaded = false;
+let category = '';
+const categoryEmoji = {'':'🗂️','Выставки':'🖼️','Театр':'🎭','Музыка':'🎵','Ярмарки':'🛍️','Спорт':'🏃','Фестивали':'🎉','Город':'🏙️'};
+let categoryStart;
+const header = document.querySelector('header');
+let lastScroll = 0, highestScroll = 0;
+let headerMotion;
+const toolbar = header.querySelector('.tools');
+const channels = header.querySelector('.channels');
+function compactHeader(compact) {
+  if (header.classList.contains('compact') === compact) return;
+  const before = toolbar.getBoundingClientRect().height;
+  headerMotion?.cancel();
+  channels.inert = compact;
+  header.classList.toggle('compact',compact);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    headerMotion = toolbar.animate([{height:before+'px'}, {height:toolbar.offsetHeight+'px'}],
+      {duration:220, easing:'cubic-bezier(.2,.8,.2,1)'});
+  }
+}
+function expandHeader() {
+  compactHeader(false);
+  highestScroll = lastScroll = $('feed').scrollTop;
+}
+$('feed').addEventListener('scroll', () => {
+  const feed = $('feed'), y = feed.scrollTop;
+  if (header.classList.contains('compact')) {
+    highestScroll = Math.min(feed.scrollHeight-feed.clientHeight,Math.max(highestScroll,y));
+    if (y < 8 || highestScroll-y > 70) expandHeader();
+  } else if (y > 85 && y > lastScroll && feed.scrollHeight-feed.clientHeight > 220 && document.activeElement !== $('search')) {
+    compactHeader(true);
+    highestScroll = feed.scrollTop;
+  }
+  lastScroll = feed.scrollTop;
+}, {passive:true});
+function makeCategories(start) {
+  if (categoryStart === start) return;
+  categoryStart = start;
+  const names = [...new Set(catalog.filter(event=>nextDay(event,start)).map(event=>event.category))].sort((a,b)=>a.localeCompare(b,'ru'));
+  if (!names.includes(category)) category = '';
+  $('categories').replaceChildren();
+  for (const name of ['', ...names]) {
+    const label = name || 'Все';
+    const button = el('button','category-chip');
+    button.dataset.category = name;
+    button.title = label;
+    button.setAttribute('aria-label',label);
+    const emoji = el('span','emoji',categoryEmoji[name] || '📌');
+    emoji.setAttribute('aria-hidden','true');
+    button.append(emoji,el('span','chip-label',label));
+    button.onclick = () => {category = name; render();};
+    $('categories').append(button);
+  }
+}
+function popularity(event) {
+  return event.reactions ?? -1;
+}
+let anchor = null, viewed;
 const dialog = $('calendar'), calButton = $('calendar-open');
-const dayButtons = document.querySelectorAll('[data-period]');
 const normalize = text => text.toLocaleLowerCase('ru').replaceAll('ё','е').trim();
 
 function meta(name, text) {
@@ -60,19 +126,64 @@ function meta(name, text) {
   row.append(icon(name), el('span','',text));
   return row;
 }
+function showMaps(venue) {
+  $('map-address').textContent = venue;
+  const destination = /\bshanghai\b/i.test(venue) ? venue : venue + ', Shanghai';
+  $('amap').href = 'https://uri.amap.com/search?' + new URLSearchParams({keyword:venue, city:'310000', callnative:'1'});
+  $('apple-map').href = 'https://maps.apple.com/?' + new URLSearchParams({daddr:destination});
+  $('baidu-map').href = 'https://api.map.baidu.com/place/search?' + new URLSearchParams({query:venue, region:'上海', output:'html', src:'webapp.MedvedPanda.Afisha'});
+  $('tencent-map').href = 'https://apis.map.qq.com/uri/v1/search?' + new URLSearchParams({keyword:venue, region:'上海', referer:'MedvedPandaAfisha'});
+  $('maps').showModal();
+}
+$('maps-close').onclick = () => $('maps').close();
+$('maps').addEventListener('click', event => {
+  const link = event.target.closest('.map-options a');
+  if (link) {
+    if (embedded && tg.isVersionAtLeast('6.1')) {
+      event.preventDefault();
+      tg.openLink(link.href);
+    }
+    $('maps').close();
+  } else if (event.target === $('maps')) {
+    const rect = $('maps').getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) $('maps').close();
+  }
+});
 function card(e, index) {
-  const row = el('a', 'card');
-  row.href = e.url;
-  row.target = '_blank';
-  row.rel = 'noopener';
+  const row = el('article', 'card');
+  const link = el('a','post-link',e.title);
+  link.href = e.url;
+  link.target = '_blank';
+  link.rel = 'noopener';
   const photo = el('img', 'photo');
   photo.alt = '';
   photo.src = './' + e.image;
   photo.loading = index < 5 ? 'eager' : 'lazy';
   photo.decoding = 'async';
   const body = el('div','card-body');
-  body.append(el('div','kicker',e.category), el('h2','',e.title), meta('calendar-days',e.dateLabel));
-  if (e.venue) body.append(meta('map-pin',e.venue));
+  const heading = el('h2');
+  heading.append(link);
+  const top = el('div','card-top');
+  top.append(el('div','kicker',e.category));
+  const counts = el('div','post-counts');
+  for (const [value,symbol,label] of [[e.reactions,'heart','Реакции'],[e.comments,'message-circle','Комментарии']]) {
+    if (!Number.isInteger(value)) continue;
+    const stat = el('span','stat');
+    stat.title = label + ': ' + value;
+    stat.setAttribute('aria-label', stat.title);
+    stat.append(icon(symbol), String(value));
+    counts.append(stat);
+  }
+  top.append(counts);
+  body.append(top, heading, meta('clock-3',e.dateLabel));
+  if (e.venue) {
+    const address = el('button','meta venue');
+    address.append(icon('map-pin'),el('span','',e.venue));
+    address.setAttribute('aria-haspopup','dialog');
+    address.setAttribute('aria-label','Открыть в картах: ' + e.venue);
+    address.onclick = () => showMaps(e.venue);
+    body.append(address);
+  }
   row.append(photo,body,icon('arrow-up-right','open'));
   return row;
 }
@@ -83,36 +194,37 @@ function empty(title, description, label, action) {
   return block;
 }
 function reset() {
-  $('search').value = ''; $('category').value = ''; setPeriod('all');
+  $('search').value = ''; category = ''; setDates(null);
 }
-function setPeriod(value, dates = null) {
-  period = value; custom = dates; render();
+function setDates(dates) {
+  custom = dates;
+  $('date-label').textContent = dates ? dateLabel(...dates) : 'Выбрать даты';
+  calButton.setAttribute('aria-label',$('date-label').textContent);
+  calButton.classList.toggle('active',Boolean(dates));
+  render();
 }
 function render() {
   if (!loaded) return;
-  const now = today(), windowDates = custom || (period === 'today' ? [now,now] : period === 'weekend' ? weekend(now) : [now, null]);
+  const windowDates = custom || [today(), undefined];
+  makeCategories(custom && custom[0] < today() ? custom[0] : today());
   const tokens = normalize($('search').value).split(/\s+/).filter(Boolean);
   const found = [];
   for (const event of catalog) {
-    if ($('category').value && event.category !== $('category').value) continue;
+    if (category && event.category !== category) continue;
     const text = normalize([event.title,event.venue,event.category].join(' '));
     if (!tokens.every(term => text.includes(term))) continue;
-    const day = nextDay(event, windowDates[0], windowDates[1] || undefined);
+    const day = nextDay(event, ...windowDates);
     if (day) found.push({event,day});
   }
-  found.sort((a,b) => ($('sort').value === 'date' ? a.day.localeCompare(b.day) : 0) || b.event.postId-a.event.postId);
+  const sort = $('sort').value;
+  found.sort((a,b) => (sort === 'popular' ? popularity(b.event)-popularity(a.event) : 0)
+    || (sort === 'date' ? a.day.localeCompare(b.day) : 0) || b.event.postId-a.event.postId);
   $('count').textContent = 'События · ' + found.length;
-  $('category').parentElement.classList.toggle('active',Boolean($('category').value));
-  dayButtons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.period === period)));
-  $('selection').hidden = !custom;
-  if (custom) {
-    $('selection').textContent = custom.map(brief).filter((v,i,a) => i === 0 || v !== a[0]).join(' – ') + ' ×';
-    $('selection').setAttribute('aria-label','Сбросить выбранные даты');
-  }
-  calButton.classList.toggle('active', !!custom);
+  $('categories').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.category === category)));
   $('events').replaceChildren(...(found.length ? found.map(({event},i) => card(event,i)) :
     [empty('Событий не найдено','Попробуйте другую дату, категорию или запрос.','Сбросить фильтры',reset)]));
   $('feed').scrollTop = 0;
+  expandHeader();
 }
 async function load() {
   $('events').setAttribute('aria-busy','true');
@@ -121,8 +233,11 @@ async function load() {
     if (!response.ok) throw new Error(String(response.status));
     const data = await response.json();
     catalog = data.events;
-    const categories = [...new Set(catalog.map(e => e.category))].sort((a,b) => a.localeCompare(b,'ru'));
-    $('category').replaceChildren(new Option('Категория',''), ...categories.map(c => new Option(c,c)));
+    for (const event of catalog) {
+      if (event.category === 'Сцена') event.category = 'Театр';
+      if (event.category === 'Маркеты') event.category = 'Ярмарки';
+    }
+    categoryStart = undefined;
     $('updated').textContent = 'Обновлено ' + new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).format(new Date(data.updatedAt)) + ' · время Шанхая';
     loaded = true; render();
   } catch {
@@ -130,11 +245,8 @@ async function load() {
     $('events').replaceChildren(empty('Афиша не загрузилась','Проверьте соединение и попробуйте ещё раз.','Повторить',load));
   } finally { $('events').setAttribute('aria-busy','false'); }
 }
-dayButtons.forEach(btn => btn.onclick = () => setPeriod(btn.dataset.period));
 $('search').oninput = render;
-$('category').onchange = render;
 $('sort').onchange = render;
-$('selection').onclick = () => setPeriod('all');
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
 function monthStart(iso, delta = 0) {
@@ -145,11 +257,12 @@ function positionCalendar() {
   if (!dialog.open) return;
   const rect = calButton.getBoundingClientRect();
   const width = document.documentElement.clientWidth, height = window.innerHeight;
-  const left = Math.max(10,Math.min(rect.right-dialog.offsetWidth,width-dialog.offsetWidth-10));
+  const left = Math.max(10,Math.min(rect.left,width-dialog.offsetWidth-10));
   const top = rect.bottom + dialog.offsetHeight + 12 < height ? rect.bottom + 6 : Math.max(10,(height-dialog.offsetHeight)/2);
   dialog.style.left = left+'px'; dialog.style.top = top+'px';
 }
 function drawCalendar(focusDate) {
+  const selected = anchor ? [anchor] : custom || [];
   $('month').textContent = new Intl.DateTimeFormat('ru',{timeZone:'UTC', month:'long',year:'numeric'}).format(utc(viewed)).replace(/\s*г\.$/,'');
   const days = [], nextMonth = monthStart(viewed,1);
   for (let i=0; i<weekday(viewed); i++) days.push(el('span'));
@@ -161,36 +274,36 @@ function drawCalendar(focusDate) {
     btn.dataset.date = iso;
     btn.classList.toggle('today',iso===now);
     if (iso===now) btn.setAttribute('aria-current','date');
-    btn.classList.toggle('edge',draft.includes(iso));
-    btn.classList.toggle('within',Boolean(draft[1] && iso>draft[0] && iso<draft[1]));
+    const edge = selected.includes(iso);
+    const within = iso > selected[0] && iso < selected[1];
+    btn.classList.toggle('edge',edge);
+    btn.classList.toggle('within',within);
     btn.setAttribute('aria-label',new Intl.DateTimeFormat('ru',{dateStyle:'full',timeZone:'UTC'}).format(utc(iso)));
-    btn.setAttribute('aria-pressed',String(draft.includes(iso) || !!(draft[1] && iso>draft[0] && iso<draft[1])));
+    btn.setAttribute('aria-pressed',String(edge || within));
     btn.onclick = () => {
-      draft = mode === 'range' && draft.length === 1 ? [draft[0],iso].sort() : [iso];
-      drawCalendar(iso);
+      if (anchor) {
+        setDates([anchor, iso].sort());
+        dialog.close();
+      } else {
+        anchor = iso;
+        drawCalendar(iso);
+      }
     };
     days.push(btn);
   }
   $('days').replaceChildren(...days);
-  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.mode === mode)));
-  $('apply').disabled = mode==='range' ? draft.length!==2 : !draft.length;
-  $('hint').textContent = mode==='range' && draft.length===1 ? 'Теперь выберите последнюю дату' : draft.length ? draft.map(brief).join(' – ') : mode==='day' ? 'Выберите день' : 'Выберите первую дату';
+  $('calendar-reset').hidden = !custom && !anchor;
   positionCalendar();
   if (focusDate) $('days').querySelector('[data-date="'+focusDate+'"]')?.focus({preventScroll:true});
 }
 calButton.onclick = () => {
-  mode = custom && custom[0]!==custom[1] ? 'range' : 'day';
-  draft = custom ? (mode==='day' ? [custom[0]] : [...custom]) : [];
-  viewed = monthStart(draft[0] || today());
+  anchor = null;
+  viewed = monthStart(custom?.[0] || today());
   drawCalendar(); dialog.showModal(); positionCalendar();
 };
-document.querySelectorAll('[data-mode]').forEach(btn => btn.onclick = () => {
-  if (mode!==btn.dataset.mode) {mode=btn.dataset.mode;draft=draft.slice(0,1);drawCalendar();}
-});
 $('prev').onclick = () => {viewed=monthStart(viewed,-1);drawCalendar();};
 $('next').onclick = () => {viewed=monthStart(viewed,1);drawCalendar();};
-$('apply').onclick = () => { setPeriod('custom',[draft[0],draft.at(-1)]);dialog.close(); };
-$('calendar-reset').onclick = () => {setPeriod('all');dialog.close();};
+$('calendar-reset').onclick = () => {setDates(null);dialog.close();};
 $('calendar-close').onclick = () => dialog.close();
 dialog.addEventListener('click',event => {
   if (event.target!==dialog) return;

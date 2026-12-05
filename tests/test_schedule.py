@@ -32,5 +32,5 @@ class ChannelSchedules(unittest.TestCase):
         self.assertNotIn(1,weekday_mask(["по вторникам закрыто"]))
 
     def test_do_not_substitute_publication_date(self):
-        self.assertEqual(events_for(5524, (date(2026,12,5),["Мюзикл Moulin Rouge!"],["photo"])), [])
-        self.assertEqual(events_for(5524, (date(2026,12,5),["Мюзикл Moulin Rouge!","📅 15.12.2026 - 03.01.2027"],[])), [])
+        self.assertEqual(events_for(5524, (date(2026,12,5),["Мюзикл Moulin Rouge!"],["photo"],None)), [])
+        self.assertEqual(events_for(5524, (date(2026,12,5),["Мюзикл Moulin Rouge!","📅 15.12.2026 - 03.01.2027"],[],None)), [])
