@@ -48,14 +48,22 @@ try {
     const titleSize = () => page.locator('h1').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
     const expandedTitle = await titleSize();
     if (await page.locator('main').evaluate(n=>n.scrollHeight-n.clientHeight>220)) {
-      await page.locator('main').evaluate(n=>{n.scrollTop=n.scrollHeight;});
+      const contentOrigin=()=>cards.first().evaluate(c=>c.getBoundingClientRect().top+document.querySelector('main').scrollTop);
+      const origin=await contentOrigin();
+      const bottom=await page.locator('main').evaluate(n=>{n.scrollTop=n.scrollHeight;return n.scrollTop;});
       await page.waitForSelector('header.compact');
       await page.locator('header').evaluate(h=>Promise.all(h.getAnimations({subtree:true}).map(a=>a.finished)));
+      assert(Math.abs(await contentOrigin()-origin)<1);
+      assert.equal(await page.locator('main').evaluate(n=>n.scrollTop),bottom);
       assert((await page.locator('header').boundingBox()).height < before.height);
       assert.equal(await page.locator('#search').isVisible(),false);
       assert.equal(await page.locator('.channels').evaluate(n=>n.inert && n.offsetHeight===0),true);
       assert((await titleSize()) < expandedTitle);
       assert(await page.locator('#date-label').isVisible());
+      await page.locator('main').evaluate(n=>{n.scrollTop-=110;});
+      await page.waitForSelector('header:not(.compact)');
+      await page.locator('header').evaluate(h=>Promise.all(h.getAnimations({subtree:true}).map(a=>a.finished)));
+      assert(Math.abs(await contentOrigin()-origin)<1);
     }
     assert.equal(await page.evaluate(()=>window.scrollY),0);
     await page.locator('main').evaluate(n=>{n.scrollTop=0;});

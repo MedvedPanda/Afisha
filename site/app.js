@@ -71,6 +71,14 @@ let toolbarMotions = [];
 const toolbar = header.querySelector('.tools');
 const searchField = toolbar.querySelector('.search');
 const channels = header.querySelector('.channels');
+// The overlay can uncover cards without resizing the scrollport or moving its contents.
+// Only the resting, expanded header sets the space above the first result.
+function measureExpandedHeader() {
+  if (header.classList.contains('compact') || toolbar.getAnimations().some(a=>a.playState==='running')) return;
+  $('feed').style.setProperty('--expanded-header-height',header.getBoundingClientRect().height+'px');
+}
+measureExpandedHeader();
+new ResizeObserver(measureExpandedHeader).observe(header);
 function compactHeader(compact) {
   if (header.classList.contains('compact') === compact) return;
   const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -86,7 +94,9 @@ function compactHeader(compact) {
   if (!animate) return;
   const ends = icons.map(icon => icon.getBoundingClientRect());
   const timing = {duration:540, easing:'cubic-bezier(.4,0,.2,1)'};
-  toolbarMotions.push(toolbar.animate([{height:before+'px'}, {height:toolbar.offsetHeight+'px'}],timing));
+  const resize = toolbar.animate([{height:before+'px'}, {height:toolbar.offsetHeight+'px'}],timing);
+  if (!compact) resize.onfinish = measureExpandedHeader;
+  toolbarMotions.push(resize);
   icons.forEach((icon,index) => {
     const dx = starts[index].left - ends[index].left;
     const dy = starts[index].top - ends[index].top;
