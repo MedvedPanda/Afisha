@@ -1,4 +1,5 @@
 import {dateLabel, key, nextDay, shift, today, utc, weekday} from './dates.js';
+import {mapNames, mapUrls, mobileMapPlatform} from './map-links.js';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, text) {
@@ -142,11 +143,18 @@ function meta(name, text) {
 }
 function showMaps(venue) {
   $('map-address').textContent = venue;
-  const destination = /\bshanghai\b/i.test(venue) ? venue : venue + ', Shanghai';
-  $('amap').href = 'https://uri.amap.com/search?' + new URLSearchParams({keyword:venue, city:'310000', callnative:'1'});
-  $('apple-map').href = 'https://maps.apple.com/?' + new URLSearchParams({daddr:destination});
-  $('baidu-map').href = 'https://api.map.baidu.com/place/search?' + new URLSearchParams({query:venue, region:'上海', output:'html', src:'webapp.MedvedPanda.Afisha'});
-  $('tencent-map').href = 'https://apis.map.qq.com/uri/v1/search?' + new URLSearchParams({keyword:venue, region:'上海', referer:'MedvedPandaAfisha'});
+  const platform = mobileMapPlatform(tg?.platform);
+  for (const provider of mapNames.keys()) {
+    const urls = mapUrls(provider,venue,platform);
+    if (platform && urls.app) {
+      // Telegram opens HTTPS externally. The landing page can request the native app.
+      const launch = new URL('./map.html',document.baseURI);
+      launch.hash = new URLSearchParams({provider,venue,platform});
+      $(provider).href = launch.href;
+    } else {
+      $(provider).href = urls.web;
+    }
+  }
   $('maps').showModal();
 }
 $('maps-close').onclick = () => $('maps').close();

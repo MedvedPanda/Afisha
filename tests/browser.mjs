@@ -87,6 +87,7 @@ try {
   await page.locator('#calendar-open').click();
   await day.click(); await page.keyboard.press('Escape');
   assert.equal(await page.locator('#calendar').isVisible(),false);
+  await page.waitForFunction(label=>document.getElementById('date-label').textContent===label,dateLabel(today(),end));
   assert.equal(await page.locator('#date-label').textContent(),dateLabel(today(),end));
   await page.locator('#calendar-open').click();
   await page.locator('#calendar-reset').click();
@@ -171,11 +172,25 @@ try {
         await venue.click();
         assert.equal(await page.locator('#map-address').innerText(),address);
         const link=page.locator('#'+id);
-        const url=new URL(await link.getAttribute('href'));
-        assert.equal(url.host,host);
-        assert(url.searchParams.get(param).includes(address));
+        const launch=new URL(await link.getAttribute('href'));
+        if (id==='apple-map') {
+          assert.equal(launch.host,host);
+          assert(launch.searchParams.get(param).includes(address));
+        } else {
+          assert.equal(launch.origin+launch.pathname,url+'map.html');
+          assert.equal(new URLSearchParams(launch.hash.slice(1)).get('venue'),address);
+          const handoff=await browser.newPage();
+          await handoff.goto(launch.href);
+          const app=new URL(await handoff.locator('#native').getAttribute('href'));
+          const web=new URL(await handoff.locator('#web').getAttribute('href'));
+          assert.equal(app.protocol,{'amap':'androidamap:','baidu-map':'baidumap:','tencent-map':'qqmap:'}[id]);
+          assert(app.searchParams.get(id==='amap'?'keywords':param).includes(address));
+          assert.equal(web.host,host);
+          assert(web.searchParams.get(param).includes(address));
+          await handoff.close();
+        }
         await link.click();
-        assert(await page.evaluate(u=>window.bridgeEvents.some(([k,v])=>k==='web_app_open_link' && JSON.parse(v).url===u),url.href));
+        assert(await page.evaluate(u=>window.bridgeEvents.some(([k,v])=>k==='web_app_open_link' && JSON.parse(v).url===u),launch.href));
         assert.equal(await page.evaluate(()=>window.bridgeEvents.filter(([k])=>k==='web_app_open_tg_link').length),postsBefore);
       }
     }
@@ -209,6 +224,14 @@ try {
     try {
       const phone=await safari.newPage({...devices['iPhone 13'],locale:'ru',timezoneId:'Asia/Shanghai'});
       const calendarErrors=[];
+      const address="Shanghai Arts & Crafts Museum, 79 Fen Yang Road";
+      const mapPage=url+'map.html#'+new URLSearchParams({provider:'amap',venue:address,platform:'ios'});
+      await phone.goto(mapPage);
+      const app=new URL(await phone.locator('#native').getAttribute('href'));
+      assert.equal(app.protocol,'iosamap:');
+      assert.equal(app.host,'poi');
+      assert.equal(app.searchParams.get('name'),address);
+      assert.equal(app.href.includes('+'),false);
       phone.on('pageerror',e=>calendarErrors.push(String(e)));
       for (const [initial,month,length] of [['2026-12','2026-11',30],['2027-03','2027-02',28],['2028-03','2028-02',29]]) {
         await phone.clock.setFixedTime(new Date(initial+'-06T12:00:00+08:00'));

@@ -36,6 +36,7 @@ jobs:
       - name: Build from the public channel
         env:
           LAUNCH_ENDPOINT: ${{ vars.LAUNCH_ENDPOINT }}
+          TENCENT_MAP_REFERER: ${{ vars.TENCENT_MAP_REFERER }}
         shell: bash
         run: |
           status=$(curl -sSL --retry 3 --max-time 35 -o "$RUNNER_TEMP/prior.json" -w '%{http_code}' https://enamin33.github.io/MedvedPandaAfisha/events.json)

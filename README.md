@@ -44,3 +44,7 @@ python -m http.server 8000 --directory dist
 ## Зависимости интерфейса
 
 В site/vendor находятся использованные пиктограммы Lucide Static 1.88.0, Inter 5.3.0, PT Serif 5.3.0 из Fontsource и официальный скрипт Telegram с https://telegram.org/js/telegram-web-app.js. Лицензии шрифтов и пиктограмм лежат рядом с файлами. Версии Fontsource относятся к пакетам. SDK сохранён локально 5 декабря 2026 года.
+
+### Открытие карт на телефоне
+
+Apple Maps принимает HTTPS-ссылку с пунктом назначения. Для Amap, Baidu Maps и Tencent Maps Telegram открывает страницу map.html, которая передаёт адрес приложению. Если браузер требует касания, на странице доступна кнопка открытия. Для Tencent Maps можно задать переменную репозитория TENCENT_MAP_REFERER с публичным клиентским идентификатором Tencent Location Service для URI API. Закрытые ключи сервера в этой настройке использовать нельзя.

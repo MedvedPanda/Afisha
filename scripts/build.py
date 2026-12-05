@@ -254,6 +254,11 @@ def build(out, prior=None, cache=None):
         page = page.replace('name="launch-endpoint" content=""',
                             f'name="launch-endpoint" content="{escape(endpoint, quote=True)}"')
     index.write_text(page, "utf-8")
+    tencent_referer = os.environ.get("TENCENT_MAP_REFERER", "").strip()
+    if tencent_referer:
+        handoff = out / "map.html"
+        handoff.write_text(handoff.read_text("utf-8").replace('name="tencent-map-referer" content=""',
+                           f'name="tencent-map-referer" content="{escape(tencent_referer, quote=True)}"'), "utf-8")
     media = out / "media"
     media.mkdir(exist_ok=True)
 
