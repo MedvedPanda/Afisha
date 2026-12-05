@@ -115,7 +115,9 @@ dialog::backdrop { background: var(--scrim) }
 .week, #days { display: grid; grid-template-columns: repeat(7,1fr); text-align: center }
 .week { color: var(--muted); font-size: 11px; padding-block: 4px }
 #days button { position: relative; height: 33px; font-size: 14px; border-radius: 9px; margin: 1px 0; font-variant-numeric: tabular-nums }
-#days button:where(:hover) { background: var(--soft) }
+@media (hover: hover) and (pointer: fine) {
+  #days button:where(:hover) { background: var(--soft) }
+}
 #days .within { background: var(--wash); color: var(--accent); border-radius: 0 }
 #days .edge { background: var(--accent); color: var(--on-accent); font-weight: 700 }
 #days .today::after { content: ""; position: absolute; bottom: 2px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: currentColor }

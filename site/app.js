@@ -198,18 +198,21 @@ function reset() {
   $('search').value = ''; category = ''; setDates(null);
 }
 function setDates(dates) {
+  anchor = null;
   custom = dates;
-  $('date-label').textContent = dates ? dateLabel(...dates) : 'Выбрать даты';
-  calButton.setAttribute('aria-label',$('date-label').textContent);
-  calButton.classList.toggle('active',Boolean(dates));
+  if (!dates) viewed = null;
   render();
 }
 function render() {
   if (!loaded) return;
+  const dates = anchor ? [anchor,anchor] : custom;
+  $('date-label').textContent = dates ? dateLabel(...dates) : 'Выбрать даты';
+  calButton.setAttribute('aria-label',$('date-label').textContent);
+  calButton.classList.toggle('active',Boolean(dates));
   const tokens = normalize($('search').value).match(/[\p{L}\p{N}]+/gu) || [];
   const currentDay = today();
-  const windowDates = custom || [tokens.length ? '0001-01-01' : currentDay, undefined];
-  makeCategories(windowDates[0]);
+  const windowDates = dates || [tokens.length ? '0001-01-01' : currentDay, undefined];
+  if (!anchor) makeCategories(windowDates[0]);
   const found = [];
   for (const event of catalog) {
     if (category && event.category !== category) continue;
@@ -225,8 +228,10 @@ function render() {
   $('categories').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.category === category)));
   $('events').replaceChildren(...(found.length ? found.map(({event},i) => card(event,i,currentDay)) :
     [empty('Событий не найдено','Попробуйте другую дату, категорию или запрос.','Сбросить фильтры',reset)]));
-  $('feed').scrollTop = 0;
-  expandHeader();
+  if (!anchor) {
+    $('feed').scrollTop = 0;
+    expandHeader();
+  }
 }
 async function load() {
   $('events').setAttribute('aria-busy','true');
@@ -263,8 +268,19 @@ function positionCalendar() {
   const top = rect.bottom + dialog.offsetHeight + 12 < height ? rect.bottom + 6 : Math.max(10,(height-dialog.offsetHeight)/2);
   dialog.style.left = left+'px'; dialog.style.top = top+'px';
 }
-function drawCalendar(focusDate) {
-  const selected = anchor ? [anchor] : custom || [];
+function paintSelection() {
+  const [start, end] = anchor ? [anchor, anchor] : custom || [];
+  for (const btn of $('days').querySelectorAll('[data-date]')) {
+    const date = btn.dataset.date;
+    const edge = date === start || date === end;
+    const within = start < date && date < end;
+    btn.classList.toggle('edge',edge);
+    btn.classList.toggle('within',within);
+    btn.setAttribute('aria-pressed',String(edge || within));
+  }
+  $('calendar-reset').hidden = !custom && !anchor;
+}
+function drawCalendar() {
   $('month').textContent = new Intl.DateTimeFormat('ru',{timeZone:'UTC', month:'long',year:'numeric'}).format(utc(viewed)).replace(/\s*г\.$/,'');
   const days = [], nextMonth = monthStart(viewed,1);
   for (let i=0; i<weekday(viewed); i++) days.push(el('span'));
@@ -276,31 +292,34 @@ function drawCalendar(focusDate) {
     btn.dataset.date = iso;
     btn.classList.toggle('today',iso===now);
     if (iso===now) btn.setAttribute('aria-current','date');
-    const edge = selected.includes(iso);
-    const within = iso > selected[0] && iso < selected[1];
-    btn.classList.toggle('edge',edge);
-    btn.classList.toggle('within',within);
     btn.setAttribute('aria-label',new Intl.DateTimeFormat('ru',{dateStyle:'full',timeZone:'UTC'}).format(utc(iso)));
-    btn.setAttribute('aria-pressed',String(edge || within));
-    btn.onclick = () => {
-      if (anchor) {
-        setDates([anchor, iso].sort());
-        dialog.close();
-      } else {
-        anchor = iso;
-        drawCalendar(iso);
-      }
-    };
     days.push(btn);
   }
   $('days').replaceChildren(...days);
-  $('calendar-reset').hidden = !custom && !anchor;
+  paintSelection();
   positionCalendar();
-  if (focusDate) $('days').querySelector('[data-date="'+focusDate+'"]')?.focus({preventScroll:true});
 }
+$('days').addEventListener('click', event => {
+  const date = event.target.closest('button[data-date]')?.dataset.date;
+  if (!date) return;
+  if (anchor) {
+    setDates([anchor, date].sort());
+    dialog.close();
+  } else {
+    anchor = date;
+    paintSelection();
+    render();
+  }
+});
+dialog.addEventListener('close', () => {
+  if (anchor && !dialog.open) {
+    anchor = null;
+    render();
+  }
+});
 calButton.onclick = () => {
   anchor = null;
-  viewed = monthStart(custom?.[0] || today());
+  viewed ??= monthStart(today());
   drawCalendar(); dialog.showModal(); positionCalendar();
 };
 $('prev').onclick = () => {viewed=monthStart(viewed,-1);drawCalendar();};

@@ -240,15 +240,20 @@ def build(out, prior=None, cache=None):
     events = collect(now.date(), prior or [], cache)
     add_comments(events, prior or [])
     shutil.copytree(ROOT / "site", out, dirs_exist_ok=True)
+    index = out / "index.html"
+    page = index.read_text("utf-8")
+    for asset in ("app.js", "style.css"):
+        version = sha256((out / asset).read_bytes()).hexdigest()[:12]
+        page = page.replace(f'"./{asset}"', f'"./{asset}?v={version}"')
     endpoint = os.environ.get("LAUNCH_ENDPOINT", "").strip()
     if endpoint:
         address = urlparse(endpoint)
         if (address.scheme != "https" or not address.hostname or address.username or address.password
                 or address.query or address.fragment or address.path != "/launch"):
             raise ValueError("LAUNCH_ENDPOINT must be a public HTTPS URL ending in /launch")
-        index = out / "index.html"
-        index.write_text(index.read_text("utf-8").replace('name="launch-endpoint" content=""',
-                         f'name="launch-endpoint" content="{escape(endpoint, quote=True)}"'), "utf-8")
+        page = page.replace('name="launch-endpoint" content=""',
+                            f'name="launch-endpoint" content="{escape(endpoint, quote=True)}"')
+    index.write_text(page, "utf-8")
     media = out / "media"
     media.mkdir(exist_ok=True)
 
