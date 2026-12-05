@@ -66,19 +66,33 @@ const categoryEmoji = {'':'🗂️','Выставки':'🖼️','Театр':'�
 let categoryStart;
 const header = document.querySelector('header');
 let lastScroll = 0, highestScroll = 0;
-let headerMotion;
+let toolbarMotions = [];
 const toolbar = header.querySelector('.tools');
+const searchField = toolbar.querySelector('.search');
 const channels = header.querySelector('.channels');
 function compactHeader(compact) {
   if (header.classList.contains('compact') === compact) return;
+  const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const icons = animate ? [...toolbar.querySelectorAll('.emoji')] : [];
+  // Measure the current positions before cancelling a transition reversed mid-scroll.
   const before = toolbar.getBoundingClientRect().height;
-  headerMotion?.cancel();
+  const starts = icons.map(icon => icon.getBoundingClientRect());
+  for (const motion of toolbarMotions) motion.cancel();
+  toolbarMotions = [];
   channels.inert = compact;
+  searchField.inert = compact;
   header.classList.toggle('compact',compact);
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    headerMotion = toolbar.animate([{height:before+'px'}, {height:toolbar.offsetHeight+'px'}],
-      {duration:220, easing:'cubic-bezier(.2,.8,.2,1)'});
-  }
+  if (!animate) return;
+  const ends = icons.map(icon => icon.getBoundingClientRect());
+  const timing = {duration:540, easing:'cubic-bezier(.4,0,.2,1)'};
+  toolbarMotions.push(toolbar.animate([{height:before+'px'}, {height:toolbar.offsetHeight+'px'}],timing));
+  icons.forEach((icon,index) => {
+    const dx = starts[index].left - ends[index].left;
+    const dy = starts[index].top - ends[index].top;
+    toolbarMotions.push(icon.parentElement.animate([
+      {transform:`translate(${dx}px,${dy}px)`}, {transform:'none'}
+    ],timing));
+  });
 }
 function expandHeader() {
   compactHeader(false);

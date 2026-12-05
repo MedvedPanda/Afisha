@@ -154,7 +154,8 @@ dialog::backdrop { background: var(--scrim) }
 .category-chip:hover { background: var(--soft) }
 .category-chip[aria-pressed=true] { background: var(--wash); border-color: var(--line); color: var(--accent); font-weight: 650 }
 .emoji { font-size: 15px; line-height: 1 }
-.compact .search { display: none }
+.search { grid-column: 1; grid-row: 1 }
+.compact .search { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(-5px) }
 .compact .categories { grid-column: 1; grid-row: 1; gap: 2px; align-self: center }
 .compact .category-chip { min-width: 30px; min-height: 32px; justify-content: center; padding: 0 4px }
 .compact .chip-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
@@ -170,7 +171,6 @@ main { overflow-anchor: none }
 @media (prefers-reduced-motion: no-preference) {
   .channel-row { transition: grid-template-rows .22s cubic-bezier(.2,.8,.2,1), opacity .16s ease-out }
   .mast h1 { transition: font-size .22s cubic-bezier(.2,.8,.2,1) }
-  header:not(.compact) .search { animation: reveal .18s ease-out }
-  header.compact .category-chip { animation: reveal .18s ease-out }
-  @keyframes reveal { from { opacity: .45; transform: translateY(2px) } to { opacity: 1; transform: none } }
+  .search { transition: opacity .38s ease-in-out, transform .38s ease-in-out, visibility 0s }
+  .compact .search { transition-delay: 0s, 0s, .38s }
 }
