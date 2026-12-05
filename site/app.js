@@ -119,7 +119,7 @@ function popularity(event) {
 }
 let anchor = null, viewed;
 const dialog = $('calendar'), calButton = $('calendar-open');
-const normalize = text => text.toLocaleLowerCase('ru').replaceAll('ё','е').trim();
+const normalize = text => text.toLocaleLowerCase('ru').replaceAll('ё','е').normalize('NFD').replace(/([a-z])\p{M}+/gu,'$1').normalize('NFC').trim();
 
 function meta(name, text) {
   const row = el('div','meta');
@@ -149,7 +149,7 @@ $('maps').addEventListener('click', event => {
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) $('maps').close();
   }
 });
-function card(e, index) {
+function card(e, index, currentDay) {
   const row = el('article', 'card');
   const link = el('a','post-link',e.title);
   link.href = e.url;
@@ -164,7 +164,8 @@ function card(e, index) {
   const heading = el('h2');
   heading.append(link);
   const top = el('div','card-top');
-  top.append(el('div','kicker',e.category));
+  const ended = e.spans.every(([, last]) => last < currentDay);
+  top.append(el('div','kicker',ended ? e.category + ' · Прошло' : e.category));
   const counts = el('div','post-counts');
   for (const [value,symbol,label] of [[e.reactions,'heart','Реакции'],[e.comments,'message-circle','Комментарии']]) {
     if (!Number.isInteger(value)) continue;
@@ -205,13 +206,14 @@ function setDates(dates) {
 }
 function render() {
   if (!loaded) return;
-  const windowDates = custom || [today(), undefined];
-  makeCategories(custom && custom[0] < today() ? custom[0] : today());
-  const tokens = normalize($('search').value).split(/\s+/).filter(Boolean);
+  const tokens = normalize($('search').value).match(/[\p{L}\p{N}]+/gu) || [];
+  const currentDay = today();
+  const windowDates = custom || [tokens.length ? '0001-01-01' : currentDay, undefined];
+  makeCategories(windowDates[0]);
   const found = [];
   for (const event of catalog) {
     if (category && event.category !== category) continue;
-    const text = normalize([event.title,event.venue,event.category].join(' '));
+    const text = normalize([event.title,event.venue,event.category,event.dateLabel].join(' '));
     if (!tokens.every(term => text.includes(term))) continue;
     const day = nextDay(event, ...windowDates);
     if (day) found.push({event,day});
@@ -221,7 +223,7 @@ function render() {
     || (sort === 'date' ? a.day.localeCompare(b.day) : 0) || b.event.postId-a.event.postId);
   $('count').textContent = 'События · ' + found.length;
   $('categories').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.category === category)));
-  $('events').replaceChildren(...(found.length ? found.map(({event},i) => card(event,i)) :
+  $('events').replaceChildren(...(found.length ? found.map(({event},i) => card(event,i,currentDay)) :
     [empty('Событий не найдено','Попробуйте другую дату, категорию или запрос.','Сбросить фильтры',reset)]));
   $('feed').scrollTop = 0;
   expandHeader();

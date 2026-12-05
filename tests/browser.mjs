@@ -64,7 +64,7 @@ try {
     assert.equal(await page.locator('.channels').evaluate(n=>n.inert),false);
     assert((await cards.allTextContents()).some(t=>t.includes(sample.title)));
     await page.getByRole('button',{name:sample.category,exact:true}).click();
-    assert((await page.locator('.kicker').allTextContents()).every(c=>c===sample.category));
+    assert((await page.locator('.kicker').allTextContents()).every(c=>c.split(' · ')[0]===sample.category));
     await page.locator('#search').fill('несуществующий-запрос-000');
     assert.equal(await cards.count(),0);
     await page.getByRole('button',{name:'Сбросить фильтры'}).click();
@@ -95,6 +95,14 @@ try {
   const expectedOrder = expected.sort((a,b)=>nextDay(a,today()).localeCompare(nextDay(b,today())) || b.postId-a.postId);
   assert.deepEqual(await cards.locator('h2').allTextContents(),expectedOrder.map(e=>e.title));
   await page.selectOption('#sort','recent');
+  const past = data.events.find(e=>e.spans.every(([,last])=>last < today()));
+  if (past) {
+    await page.locator('#search').fill(past.title);
+    const hit=cards.locator('a.post-link').filter({hasText:past.title}).first();
+    assert(await hit.isVisible());
+    await page.locator('#search').fill('');
+    assert.equal(await cards.locator('a.post-link').filter({hasText:past.title}).evaluateAll((a,url)=>a.filter(e=>e.href===url).length,past.url),0);
+  }
   const shot = async name=>{if(process.env.SCREEN_DIR) await page.screenshot({path:resolve(process.env.SCREEN_DIR,name+'.png')});};
   await page.evaluate(()=>document.fonts.ready); await shot('mobile');
   await page.locator('#calendar-open').click(); await shot('calendar'); await page.keyboard.press('Escape');

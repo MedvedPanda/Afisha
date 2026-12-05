@@ -21,6 +21,11 @@ def parts(token):
 def parse_dates(label, published):
     clean = re.sub(r"[–—−‑]", "-", label.lower()).strip(" ;.")
     clean = re.sub(r"\s+год(?:а)?\b", "", clean)
+    clean = re.sub(rf"({MONTH}),\s*(\d{{4}})\b", r"\1 \2", clean)
+    clean = re.sub(r"\s*\(вход до \d{1,2}:\d{2}\)$", "", clean)
+    clean = re.sub(r"\s*\(продолжительность:\s*(?:около )?\d+ минут(?: без антракта)?\)$", "", clean)
+    clean = re.sub(r"\s*\|\s*(?:двери в )?\d{1,2}:\d{2}\s*(?:/|, начало в)\s*\d{1,2}:\d{2}$", "", clean)
+    clean = re.sub(r"\s*&\s*", ", ", clean)
     # Only drop a time suffix when it contains no further event date.
     clean = re.sub(r"\s*[,|—-]?\s*(?:[а-я]+\s+)?\d{1,2}:\d{2}(?:(?:\s*(?:-|до|и)\s*\d{1,2}:\d{2})?)(?:\s*\([^()0-9]*\))?$", "", clean)
     clean = re.sub(r"\s*\((понедельник|вторник|среда|четверг|пятница|суббота|воскресенье)\)$", "", clean).strip(" ,|;")

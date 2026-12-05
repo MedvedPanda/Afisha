@@ -23,6 +23,7 @@ from venues import english_venue, venue_from_lines
 ROOT = Path(__file__).resolve().parents[1]
 CHANNEL = "afisha_shanghai"
 SHANGHAI = timezone(timedelta(hours=8))
+ARCHIVE_START = date(2026, 9, 1)
 COLLECTIONS = json.loads((ROOT / "scripts/collections.json").read_text("utf-8"))
 DATE_MARK = re.compile(r"^(?:[📆📅🗓]\ufe0f?\s*|(?:Даты?|Когда)\s*:\s*)", re.I)
 EMOJI = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\u200d\ufe0f]+")
@@ -171,13 +172,14 @@ def events_for(pid, post):
                     venue = re.split(r"[🎟🎫]|\s\(.*|[。]|\.\s", nearby[1].strip(), 1)[0]
             specs.append((name, label, photo_number, category, english_venue(clean(venue)), list(range(7))))
     else:
-        date_lines = [DATE_MARK.sub("", line) for line in lines if DATE_MARK.match(line)]
+        date_lines = [DATE_MARK.sub("", line) for line in lines if DATE_MARK.match(line)
+                      and clean(DATE_MARK.sub("", line)).casefold() != "расписание"]
         if len(date_lines) != 1:
             return []
         if pid in (5230, 5460) and len(lines) > 2 and DATE_MARK.match(lines[2]):
             title = clean(lines[1])
         venue = next((clean(re.sub(r"^адрес:\s*", "", clean(s), flags=re.I)) for s in lines if s.startswith("📍")), "")
-        if re.search(r"\b(ханг?чжоу|пекин|сучжоу|hangzhou|beijing|suzhou)\b", venue, re.I):
+        if re.search(r"\b(ханг?чжоу|пекин|сучжоу|hangzhou|beijing|suzhou|ningbo|taizhou)\b", venue, re.I):
             return []
         venue = next((venue_from_lines(lines, i) for i, s in enumerate(lines) if s.startswith("📍")), "")
         category = classify(title, lines)
@@ -194,7 +196,6 @@ def events_for(pid, post):
 
 
 def collect(today, prior, cache=None):
-    since = today - timedelta(days=70)
     retained = {e["postId"] for e in prior if any(end >= today.isoformat() for _, end in e["spans"])}
     seen, events, cursor = set(), [], None
     counts = Counter()
@@ -204,9 +205,11 @@ def collect(today, prior, cache=None):
             if pid in seen:
                 continue
             seen.add(pid)
+            if post[0] < ARCHIVE_START and pid not in retained:
+                continue
             parsed = events_for(pid, post)
             counts["dated"] += bool(parsed)
-            events.extend(e for e in parsed if any(end >= today.isoformat() for _, end in e["spans"]))
+            events.extend(parsed)
 
     while True:
         local = cache / f"{cursor or 'latest'}.html" if cache else None
@@ -215,7 +218,8 @@ def collect(today, prior, cache=None):
         posts = parse_page(raw)
         ingest(posts)
         oldest = min(posts)
-        if min(post[0] for post in posts.values()) <= since or b"tme_messages_more" not in raw:
+        reached = min(post[0] for post in posts.values())
+        if reached < ARCHIVE_START or b"tme_messages_more" not in raw:
             break
         if cursor and oldest >= cursor:
             raise RuntimeError("Telegram pagination stopped advancing")
@@ -227,7 +231,7 @@ def collect(today, prior, cache=None):
             ingest({pid: posts[pid]})
     if not counts["dated"]:
         raise RuntimeError("No verified dated posts. Inspect source markup before replacing live data.")
-    print(f"Read {len(seen)} channel posts, {counts['dated']} with supported schedules, {len(events)} current cards.")
+    print(f"Read through {reached}. {len(seen)} posts checked, {counts['dated']} with supported schedules, {len(events)} cards including archive.")
     return events
 
 

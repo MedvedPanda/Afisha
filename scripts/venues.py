@@ -5,6 +5,8 @@ import unicodedata
 # Literal source fragments. Keep house numbers and translated room names tied
 # to the actual text, including when a channel editor revises an old post.
 TRANSLATIONS = {
+    "蜚声上海 PHASE LIVEHOUSE SHANGHAI": "PHASE LIVEHOUSE SHANGHAI",
+    "上海市静安区中兴路1683号 金融街购物中心3层L3-27": "Unit L3-27, 3rd Floor, 1683 Zhongxing Road, Jing'an District",
     "上海文化广场主剧场": "Shanghai Culture Square — Main Theatre",
     "上海文化广场 主剧场": "Shanghai Culture Square — Main Theatre",
     "上海市黄浦区茂名南路178号（主剧场）": "178 Maoming South Road, Huangpu District",
