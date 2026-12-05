@@ -1,4 +1,4 @@
-import {dateLabel, key, nextDay, today, utc, weekday} from './dates.js';
+import {dateLabel, key, nextDay, shift, today, utc, weekday} from './dates.js';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, text) {
@@ -285,10 +285,8 @@ function drawCalendar() {
   const days = [], nextMonth = monthStart(viewed,1);
   for (let i=0; i<weekday(viewed); i++) days.push(el('span'));
   const now = today();
-  for (let n=1; n<=31; n++) {
-    const iso = viewed.slice(0,8) + String(n).padStart(2,'0');
-    if (key(utc(iso)) >= nextMonth) break;
-    const btn = el('button','',String(n));
+  for (let iso=viewed; iso<nextMonth; iso=shift(iso,1)) {
+    const btn = el('button','',String(Number(iso.slice(-2))));
     btn.dataset.date = iso;
     btn.classList.toggle('today',iso===now);
     if (iso===now) btn.setAttribute('aria-current','date');

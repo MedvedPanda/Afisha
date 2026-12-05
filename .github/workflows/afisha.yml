@@ -44,10 +44,14 @@ jobs:
             404) python scripts/build.py ;;
             *) echo "Could not read prior catalog (HTTP $status)" >&2; exit 1 ;;
           esac
+      - name: Install WebKit for release checks
+        if: github.event_name == 'push'
+        run: npx --no-install playwright-core install --with-deps webkit
       - name: Check mobile UI, calendar, filters, links and Telegram bridge
         run: npm test
         env:
           CHROME_PATH: /usr/bin/google-chrome
+          CHECK_WEBKIT: ${{ github.event_name == 'push' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve, extname, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {dateLabel, nextDay, today} from '../site/dates.js';
-const {chromium} = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE) : 'playwright-core');
+const {chromium,webkit,devices} = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE) : 'playwright-core');
 const root = resolve(process.argv[2] || 'dist');
 const data = JSON.parse(await readFile(resolve(root,'events.json'),'utf8'));
 const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.webp':'image/webp','.woff2':'font/woff2'};
@@ -204,6 +204,30 @@ try {
   assert.equal(new URLSearchParams(payloads[0]).get('signature'),'fixture');
   assert.equal(new URLSearchParams(payloads[0]).has('hash'),false);
   assert.deepEqual(errors,[]);
+  if (process.env.CHECK_WEBKIT === 'true') {
+    const safari=await webkit.launch();
+    try {
+      const phone=await safari.newPage({...devices['iPhone 13'],locale:'ru',timezoneId:'Asia/Shanghai'});
+      const calendarErrors=[];
+      phone.on('pageerror',e=>calendarErrors.push(String(e)));
+      for (const [initial,month,length] of [['2026-12','2026-11',30],['2027-03','2027-02',28],['2028-03','2028-02',29]]) {
+        await phone.clock.setFixedTime(new Date(initial+'-06T12:00:00+08:00'));
+        await phone.goto(url);
+        await phone.locator('#events[aria-busy=false]').waitFor();
+        await phone.locator('#calendar-open').tap();
+        await phone.locator('#prev').tap();
+        const buttons=phone.locator('#days [data-date]');
+        assert.deepEqual(await buttons.evaluateAll(ns=>ns.map(n=>n.dataset.date)),
+          Array.from({length},(_,i)=>month+'-'+String(i+1).padStart(2,'0')));
+        await buttons.nth(11).tap();
+        await buttons.nth(13).tap();
+        const start=month+'-12', stop=month+'-14';
+        assert.deepEqual(await phone.locator('.post-link').evaluateAll(ns=>ns.map(n=>n.href).sort()),
+          data.events.filter(e=>nextDay(e,start,stop)).map(e=>e.url).sort());
+      }
+      assert.deepEqual(calendarErrors,[]);
+    } finally { await safari.close(); }
+  }
   console.log('Browser checks passed. '+expected.length+' cards, local assets, search, dates, filters, scroll, Telegram bridge and themes.');
 } finally {
   if (browser) await browser.close();
