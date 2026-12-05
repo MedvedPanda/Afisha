@@ -175,7 +175,7 @@ try {
     const venue = page.locator('.venue').first();
     if (await venue.count()) {
       const address=await venue.innerText();
-      for (const [id,host,param] of [['amap','uri.amap.com','keyword'],['apple-map','maps.apple.com','daddr'],['baidu-map','api.map.baidu.com','query'],['tencent-map','apis.map.qq.com','keyword']]) {
+      for (const [id,host,param] of [['amap','uri.amap.com','keyword'],['apple-map','maps.apple.com','destination'],['baidu-map','api.map.baidu.com','query'],['tencent-map','apis.map.qq.com','keyword']]) {
         const postsBefore=await page.evaluate(()=>window.bridgeEvents.filter(([k])=>k==='web_app_open_tg_link').length);
         await venue.click();
         assert.equal(await page.locator('#map-address').innerText(),address);
@@ -183,6 +183,8 @@ try {
         const launch=new URL(await link.getAttribute('href'));
         if (id==='apple-map') {
           assert.equal(launch.host,host);
+          assert.equal(launch.pathname,'/directions');
+          assert.deepEqual([...launch.searchParams.keys()],['destination']);
           assert(launch.searchParams.get(param).includes(address));
         } else {
           assert.equal(launch.origin+launch.pathname,url+'map.html');
@@ -200,6 +202,15 @@ try {
         await link.click();
         assert(await page.evaluate(u=>window.bridgeEvents.some(([k,v])=>k==='web_app_open_link' && JSON.parse(v).url===u),launch.href));
         assert.equal(await page.evaluate(()=>window.bridgeEvents.filter(([k])=>k==='web_app_open_tg_link').length),postsBefore);
+      }
+      const venues=page.locator('.venue'), addresses=await venues.allTextContents();
+      const second=addresses.findIndex(a=>a!==address);
+      if (second>=0) {
+        await venues.nth(second).click();
+        await page.locator('#apple-map').click();
+        const route=new URL(await page.evaluate(()=>JSON.parse(window.bridgeEvents.filter(([k])=>k==='web_app_open_link').at(-1)[1]).url));
+        assert.equal(route.pathname,'/directions');
+        assert.deepEqual([...route.searchParams],[['destination',/\bshanghai\b/i.test(addresses[second])?addresses[second]:addresses[second]+', Shanghai']]);
       }
     }
   }

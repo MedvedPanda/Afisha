@@ -240,6 +240,10 @@ def build(out, prior=None, cache=None):
     events = collect(now.date(), prior or [], cache)
     add_comments(events, prior or [])
     shutil.copytree(ROOT / "site", out, dirs_exist_ok=True)
+    maps_version = sha256((out / "map-links.js").read_bytes()).hexdigest()[:12]
+    for importer in ("app.js", "map.html"):
+        path = out / importer
+        path.write_text(path.read_text("utf-8").replace("'./map-links.js'", f"'./map-links.js?v={maps_version}'"), "utf-8")
     index = out / "index.html"
     page = index.read_text("utf-8")
     for asset in ("app.js", "style.css"):

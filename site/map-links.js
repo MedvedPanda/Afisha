@@ -38,7 +38,13 @@ export function mapUrls(provider, venue, platform) {
         app: withMapParams('qqmap://map/search', {keyword:venue,region:'上海'}),
         web: withMapParams('https://apis.map.qq.com/uri/v1/search', {keyword:venue,region:'上海',referer:'MedvedPandaAfisha'})
       };
-    case 'apple-map':
-      return {web:withMapParams('https://maps.apple.com/', {daddr:destination})};
+    case 'apple-map': {
+      // Unified Maps URLs use the current location when source is omitted.
+      const version = navigator.userAgent.match(/\bCPU (?:iPhone )?OS (\d+)_(\d+)/);
+      if (version && (+version[1] < 18 || (+version[1] === 18 && +version[2] < 4))) {
+        return {web:withMapParams('https://maps.apple.com/', {daddr:destination})};
+      }
+      return {web:withMapParams('https://maps.apple.com/directions', {destination})};
+    }
   }
 }
