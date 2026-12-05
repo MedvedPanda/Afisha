@@ -1,0 +1,7 @@
+{
+  "name": "medved-panda-afisha",
+  "private": true,
+  "type": "module",
+  "scripts": {"test": "node tests/browser.mjs"},
+  "devDependencies": {"playwright-core": "1.65.2"}
+}
