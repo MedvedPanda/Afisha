@@ -6,9 +6,8 @@ on:
   schedule:
     # Shanghai (UTC+8): full builds at 11:00 and 19:00.
     - cron: '0 3,11 * * *'
-    # Half-hour checks 10:00–21:00, excluding the two full-build slots.
+    # Hourly checks at :00 from 10:00 through 21:00, except the two full builds.
     - cron: '0 2,4-10,12,13 * * *'
-    - cron: '30 2-12 * * *'
 
 permissions:
   contents: read

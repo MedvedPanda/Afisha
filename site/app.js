@@ -378,7 +378,19 @@ $('sort').onchange = render;
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { render(true); void load(); }
 });
-setInterval(() => { if (!document.hidden) void load(); }, 5*60*1000);
+function scheduleHourlyRefresh() {
+  // Shanghai 10:00–21:00 is 02:00–13:00 UTC year-round.
+  const now = Date.now(), next = new Date(now);
+  next.setUTCMinutes(0,0,0);
+  next.setUTCHours(next.getUTCHours()+1);
+  if (next.getUTCHours()<2) next.setUTCHours(2);
+  if (next.getUTCHours()>13) next.setUTCHours(26);
+  setTimeout(() => {
+    scheduleHourlyRefresh();
+    if (!document.hidden) void load();
+  },next.getTime()-now);
+}
+scheduleHourlyRefresh();
 
 function monthStart(iso, delta = 0) {
   const day = utc(iso);

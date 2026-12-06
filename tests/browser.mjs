@@ -57,6 +57,9 @@ try {
   assert.equal(await page.locator('.list-head .sort-icon').count(),1);
   if (Number.isSafeInteger(data.sourceLatestPostId)) {
     const statusPage = await browser.newPage();
+    await statusPage.clock.install({time:new Date('2026-12-06T03:49:00Z')});
+    let catalogReads=0;
+    statusPage.on('request',r=>{if(new URL(r.url()).pathname.endsWith('/events.json'))catalogReads++;});
     const later = new Date(timestamp.getTime()+60000).toISOString();
     statusFixture = {checkedAt:later,latestPostId:data.sourceLatestPostId};
     await statusPage.goto(url);
@@ -64,8 +67,11 @@ try {
     assert.match(await statusPage.locator('#update-stamp').getAttribute('title'),/^Проверено /);
     const newest = new Date(timestamp.getTime()+120000).toISOString();
     statusFixture = {checkedAt:newest,latestPostId:data.sourceLatestPostId};
-    await statusPage.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await statusPage.clock.fastForward('05:00');
+    assert.equal(catalogReads,1);
+    await statusPage.clock.fastForward('06:00');
     await statusPage.waitForFunction(value=>document.getElementById('updated').dateTime===value,newest);
+    assert.equal(catalogReads,2);
     statusFixture = {checkedAt:later,latestPostId:data.sourceLatestPostId+1};
     const mismatch = statusPage.waitForResponse(r=>r.url().includes('/status.json'));
     await statusPage.reload();
