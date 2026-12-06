@@ -175,7 +175,8 @@ try {
     const venue = page.locator('.venue').first();
     if (await venue.count()) {
       const address=await venue.innerText();
-      for (const [id,host,param] of [['amap','uri.amap.com','keyword'],['apple-map','maps.apple.com','destination'],['baidu-map','api.map.baidu.com','query'],['tencent-map','apis.map.qq.com','keyword']]) {
+      assert.deepEqual(await page.locator('#maps .map-options a').evaluateAll(links=>links.map(link=>link.id)),['amap','baidu-map','apple-map']);
+      for (const [id,host,param] of [['amap','uri.amap.com','keyword'],['baidu-map','api.map.baidu.com','query'],['apple-map','maps.apple.com','destination']]) {
         const postsBefore=await page.evaluate(()=>window.bridgeEvents.filter(([k])=>k==='web_app_open_tg_link').length);
         await venue.click();
         assert.equal(await page.locator('#map-address').innerText(),address);
@@ -193,7 +194,7 @@ try {
           await handoff.goto(launch.href);
           const app=new URL(await handoff.locator('#native').getAttribute('href'));
           const web=new URL(await handoff.locator('#web').getAttribute('href'));
-          assert.equal(app.protocol,{'amap':'androidamap:','baidu-map':'baidumap:','tencent-map':'qqmap:'}[id]);
+          assert.equal(app.protocol,{'amap':'androidamap:','baidu-map':'baidumap:'}[id]);
           assert(app.searchParams.get(id==='amap'?'keywords':param).includes(address));
           assert.equal(web.host,host);
           assert(web.searchParams.get(param).includes(address));
