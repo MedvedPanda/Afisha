@@ -10,7 +10,7 @@ const data = JSON.parse(await readFile(resolve(root,'events.json'),'utf8'));
 const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.webp':'image/webp','.woff2':'font/woff2'};
 let statusFixture = null;
 const server = createServer(async (req,res) => {
-  const path = new URL(req.url,'http://localhost').pathname.replace(/^\/MedvedPandaAfisha\//,'');
+  const path = new URL(req.url,'http://localhost').pathname.replace(/^\/Afisha\//,'');
   if (path === 'status.json') {
     if (statusFixture) res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(statusFixture));
     else res.writeHead(404).end();
@@ -25,7 +25,7 @@ const server = createServer(async (req,res) => {
   } catch {res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const url = 'http://127.0.0.1:'+server.address().port+'/MedvedPandaAfisha/';
+const url = 'http://127.0.0.1:'+server.address().port+'/Afisha/';
 let browser;
 try {
   browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined,channel:process.env.CHROME_PATH ? undefined : 'chrome',headless:true});

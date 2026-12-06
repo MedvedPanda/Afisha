@@ -19,7 +19,7 @@ if (process.argv[2]==='report') {
   const publicHex=process.env.TELEGRAM_ED25519_PUBLIC_KEY || '';
   if (!/^[0-9a-f]{64}$/i.test(publicHex)) throw new Error('Set TELEGRAM_ED25519_PUBLIC_KEY to the Telegram production public key');
   const publicKey=createPublicKey({format:'der',type:'spki',key:Buffer.from('302a300506032b6570032100'+publicHex,'hex')});
-  const origin=process.env.APP_ORIGIN || 'https://enamin33.github.io';
+  const origin=process.env.APP_ORIGIN || 'https://medvedpanda.github.io';
   const db=new DatabaseSync(file);
   const record=launchStore(db);
   const server=createServer({requestTimeout:15000},async (req,res)=>{
