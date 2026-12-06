@@ -268,7 +268,7 @@ function setDates(dates) {
   if (!dates) viewed = null;
   render();
 }
-function render() {
+function render(keepPosition = false) {
   if (!loaded) return;
   const dates = anchor ? [anchor,anchor] : custom;
   $('date-label').textContent = dates ? dateLabel(...dates) : 'Выбрать даты';
@@ -295,7 +295,7 @@ function render() {
   $('categories').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.category === category)));
   $('events').replaceChildren(...(found.length ? found.map(({event},i) => card(event,i,currentDay)) :
     [empty('Событий не найдено','Попробуйте другую дату, категорию или запрос.','Сбросить фильтры',reset)]));
-  if (!anchor) {
+  if (!anchor && keepPosition !== true) {
     $('feed').scrollTop = 0;
     expandHeader();
   }
@@ -329,7 +329,8 @@ async function refreshStatus(data) {
     const status = await response.json();
     if (!status || status.latestPostId !== data.sourceLatestPostId || typeof status.checkedAt !== 'string') return;
     const checked = Date.parse(status.checkedAt), built = Date.parse(data.updatedAt);
-    if (Number.isFinite(checked) && Number.isFinite(built) && checked > built && catalog === data.events) {
+    const displayed = Date.parse($('updated').dateTime);
+    if (Number.isFinite(checked) && checked > built && checked > displayed && catalog === data.events) {
       renderUpdateStamp(status.checkedAt,true);
     }
   } catch {
@@ -338,12 +339,21 @@ async function refreshStatus(data) {
     clearTimeout(timer);
   }
 }
+let publishedCatalog, refreshing = false;
 async function load() {
-  $('events').setAttribute('aria-busy','true');
+  if (refreshing) return;
+  refreshing = true;
+  if (!loaded) $('events').setAttribute('aria-busy','true');
   try {
     const response = await fetch('./events.json', {cache:'no-cache'});
     if (!response.ok) throw new Error(String(response.status));
     const data = await response.json();
+    if (publishedCatalog && Date.parse(data.updatedAt) <= Date.parse(publishedCatalog.updatedAt)) {
+      await refreshStatus(publishedCatalog);
+      return;
+    }
+    if (!Array.isArray(data.events)) throw new Error('Invalid catalog');
+    publishedCatalog = data;
     catalog = data.events;
     for (const event of catalog) {
       if (event.category === 'Сцена') event.category = 'Театр';
@@ -351,17 +361,24 @@ async function load() {
     }
     categoryStart = undefined;
     renderUpdateStamp(data.updatedAt);
-    void refreshStatus(data);
-    loaded = true; render();
+    const keepPosition = loaded;
+    loaded = true;
+    render(keepPosition);
+    $('events').setAttribute('aria-busy','false');
+    await refreshStatus(data);
   } catch {
+    if (loaded) return;
     $('count').textContent = 'События';
     $('update-stamp').hidden = true;
     $('events').replaceChildren(empty('Афиша не загрузилась','Проверьте соединение и попробуйте ещё раз.','Повторить',load));
-  } finally { $('events').setAttribute('aria-busy','false'); }
+  } finally { refreshing = false; $('events').setAttribute('aria-busy','false'); }
 }
 $('search').oninput = render;
 $('sort').onchange = render;
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { render(true); void load(); }
+});
+setInterval(() => { if (!document.hidden) void load(); }, 5*60*1000);
 
 function monthStart(iso, delta = 0) {
   const day = utc(iso);

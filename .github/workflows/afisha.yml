@@ -21,6 +21,7 @@ jobs:
     if: github.event_name != 'schedule' || github.event.schedule != '0 3,11 * * *'
     outputs:
       changed: ${{ steps.source.outputs.changed }}
+      catch_up: ${{ steps.source.outputs.catch_up }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -53,7 +54,7 @@ jobs:
           gh api --method PUT "$endpoint" -f branch=status -f message="Record channel freshness check" -f sha="$sha" -f content="$content" --silent
   build:
     needs: check
-    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.event.schedule == '0 3,11 * * *' || (needs.check.result == 'success' && needs.check.outputs.changed == 'true')) }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.event.schedule == '0 3,11 * * *' || (needs.check.result == 'success' && (needs.check.outputs.changed == 'true' || needs.check.outputs.catch_up == 'true'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -99,6 +100,7 @@ jobs:
           path: dist
   deploy:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

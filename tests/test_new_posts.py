@@ -6,10 +6,22 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from build import collect
-from check_posts import needs_update, confirmed_status
+from check_posts import needs_update, confirmed_status, missed_full_build
 
 
 class NewPosts(unittest.TestCase):
+    def test_full_build_recovery_by_shanghai_slot(self):
+        for checked, built, expected in [
+            ("2026-12-06T10:30:00Z","2026-12-06T11:00:01+08:00",False),
+            ("2026-12-06T11:30:00Z","2026-12-06T17:59:35+08:00",True),
+            ("2026-12-06T11:30:00Z","2026-12-06T19:00:00+08:00",False),
+            ("2026-12-07T02:00:00Z","2026-12-06T17:59:35+08:00",True),
+            ("2026-12-07T02:00:00Z","2026-12-06T19:01:00+08:00",False),
+            ("2026-12-07T03:00:00Z","2026-12-06T19:01:00+08:00",True),
+        ]:
+            with self.subTest(checked=checked,built=built):
+                self.assertEqual(missed_full_build({"updatedAt":built},datetime.fromisoformat(checked)),expected)
+
     def test_watermark_comparison(self):
         self.assertTrue(needs_update(102, {"sourceLatestPostId": 101}))
         self.assertFalse(needs_update(102, {"sourceLatestPostId": 102}))

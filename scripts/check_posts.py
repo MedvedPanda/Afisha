@@ -1,13 +1,13 @@
 """Compare the channel head with the last successfully published catalog."""
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import time
 from urllib.error import HTTPError
 from urllib.parse import urlsplit, urlunsplit
 
-from build import CHANNEL, parse_page, read_url
+from build import CHANNEL, SHANGHAI, parse_page, read_url
 
 
 def needs_update(latest, catalog):
@@ -29,6 +29,19 @@ def confirmed_status(latest, catalog, checked_at):
     if type(previous) is not int or latest != previous:
         return None
     return {"checkedAt": checked_at.isoformat(timespec="seconds"), "latestPostId": latest}
+
+
+def missed_full_build(catalog, now):
+    local = now.astimezone(SHANGHAI)
+    slot = local.replace(hour=19 if local.hour >= 19 or local.hour < 11 else 11,
+                         minute=0, second=0, microsecond=0)
+    if local.hour < 11:
+        slot -= timedelta(days=1)
+    try:
+        built = datetime.fromisoformat(catalog["updatedAt"])
+    except (KeyError, TypeError, ValueError):
+        return True
+    return built.tzinfo is None or built < slot
 
 
 def read_catalog(url):
@@ -54,11 +67,15 @@ def main():
     latest = max(parse_page(read_url(f"https://t.me/s/{CHANNEL}", attempts=2, timeout=20)))
     changed = needs_update(latest, catalog)
     print(f"Published source head: {catalog.get('sourceLatestPostId')}; channel head: {latest}; update: {changed}")
-    status = confirmed_status(latest, catalog, datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    catch_up = missed_full_build(catalog, now)
+    print(f"Missed full build as of {now.isoformat()}: {catch_up}")
+    status = confirmed_status(latest, catalog, now)
     if status is not None:
         args.status_file.write_text(json.dumps(status, separators=(",", ":")) + "\n", encoding="utf-8")
     with args.github_output.open("a", encoding="utf-8") as out:
         out.write(f"changed={str(changed).lower()}\n")
+        out.write(f"catch_up={str(catch_up).lower()}\n")
         out.write(f"confirmed={str(status is not None).lower()}\n")
 
 

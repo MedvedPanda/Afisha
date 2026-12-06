@@ -62,6 +62,10 @@ try {
     await statusPage.goto(url);
     await statusPage.waitForFunction(value=>document.getElementById('updated').dateTime===value,later);
     assert.match(await statusPage.locator('#update-stamp').getAttribute('title'),/^Проверено /);
+    const newest = new Date(timestamp.getTime()+120000).toISOString();
+    statusFixture = {checkedAt:newest,latestPostId:data.sourceLatestPostId};
+    await statusPage.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await statusPage.waitForFunction(value=>document.getElementById('updated').dateTime===value,newest);
     statusFixture = {checkedAt:later,latestPostId:data.sourceLatestPostId+1};
     const mismatch = statusPage.waitForResponse(r=>r.url().includes('/status.json'));
     await statusPage.reload();
