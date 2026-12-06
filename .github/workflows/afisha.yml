@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '0 1,13 * * *'
+    - cron: '2,17,32,47 * * * *'
 
 permissions:
   contents: read
@@ -12,7 +13,44 @@ concurrency:
   group: afisha-pages
   cancel-in-progress: false
 jobs:
+  check:
+    # Run on pushes too, so the check and status writer are tested in CI.
+    if: github.event_name != 'schedule' || github.event.schedule == '2,17,32,47 * * * *'
+    outputs:
+      changed: ${{ steps.source.outputs.changed }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install parser dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compare the source with the published catalog
+        id: source
+        env:
+          PAGES_OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.event.repository.name }}
+        run: |
+          python scripts/check_posts.py --catalog-url "https://${PAGES_OWNER,,}.github.io/${REPOSITORY}/events.json" --github-output "$GITHUB_OUTPUT" --status-file "$RUNNER_TEMP/status.json"
+      - name: Record successful freshness check without a deploy
+        if: steps.source.outputs.confirmed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/contents/status.json"
+          sha=$(gh api "$endpoint?ref=status" --jq .sha)
+          content=$(base64 -w0 "$RUNNER_TEMP/status.json")
+          gh api --method PUT "$endpoint" -f branch=status -f message="Record channel freshness check" -f sha="$sha" -f content="$content" --silent
   build:
+    needs: check
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.event.schedule == '0 1,13 * * *' || (needs.check.result == 'success' && needs.check.outputs.changed == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
