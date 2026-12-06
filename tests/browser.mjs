@@ -26,14 +26,26 @@ const server = createServer(async (req,res) => {
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url = 'http://127.0.0.1:'+server.address().port+'/Afisha/';
+const beaconUrl = 'https://static.cloudflareinsights.com/beacon.min.js';
+async function blockAnalytics(page) {
+  await page.route(beaconUrl, route=>route.abort('failed'));
+}
 let browser;
 try {
   browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined,channel:process.env.CHROME_PATH ? undefined : 'chrome',headless:true});
   const page = await browser.newPage({viewport:{width:390,height:844},colorScheme:'light',locale:'ru'});
+  await blockAnalytics(page);
   const errors = [], external = new Set();
   page.on('pageerror',e=>errors.push(String(e)));
   page.on('request',r=>{if (!r.url().startsWith(url)) external.add(r.url());});
   await page.goto(url); await page.waitForSelector('#events[aria-busy=false]');
+  const beacon = page.locator('script[data-cf-beacon]');
+  assert.equal(await beacon.count(),1);
+  assert.equal(await beacon.getAttribute('src'),beaconUrl);
+  assert.equal(await beacon.getAttribute('type'),'module');
+  assert.equal(await beacon.getAttribute('referrerpolicy'),'no-referrer');
+  assert(await beacon.evaluate(s=>s.async));
+  assert.match(JSON.parse(await beacon.getAttribute('data-cf-beacon')).token,/^[0-9a-f]{32}$/);
   const cards = page.locator('.card');
   const expected = data.events.filter(e=>nextDay(e,today()));
   assert.equal(await cards.count(),expected.length);
@@ -57,6 +69,7 @@ try {
   assert.equal(await page.locator('.list-head .sort-icon').count(),1);
   if (Number.isSafeInteger(data.sourceLatestPostId)) {
     const statusPage = await browser.newPage();
+    await blockAnalytics(statusPage);
     await statusPage.clock.install({time:new Date('2026-12-06T03:49:00Z')});
     let catalogReads=0;
     statusPage.on('request',r=>{if(new URL(r.url()).pathname.endsWith('/events.json'))catalogReads++;});
@@ -218,7 +231,7 @@ try {
     await page.keyboard.press('Escape');
   }
   await page.emulateMedia({colorScheme:'light'}); await shot('desktop');
-  assert.deepEqual([...external],[],'All page resources should be on the Pages origin');
+  assert.deepEqual([...external],[beaconUrl],'Only optional Cloudflare analytics may load from a third-party origin');
   await page.goto('about:blank');
   await page.addInitScript(()=>{window.bridgeEvents=[];window.TelegramWebviewProxy={postEvent:(type,value)=>window.bridgeEvents.push([type,value])};});
   await page.goto(url+'#tgWebAppPlatform=android&tgWebAppVersion=8.0&tgWebAppThemeParams='+encodeURIComponent(JSON.stringify({bg_color:'#171717',text_color:'#ffffff'})));
@@ -323,6 +336,7 @@ try {
     const safari=await webkit.launch();
     try {
       const phone=await safari.newPage({...devices['iPhone 13'],locale:'ru',timezoneId:'Asia/Shanghai'});
+      await blockAnalytics(phone);
       const calendarErrors=[];
       const address="Shanghai Arts & Crafts Museum, 79 Fen Yang Road";
       const mapPage=url+'map.html#'+new URLSearchParams({provider:'amap',venue:address,platform:'ios'});

@@ -34,7 +34,7 @@
         <div class="list-summary"><span id="count" class="result" aria-live="polite">События</span><span id="update-stamp" class="update-stamp" hidden><svg class="icon refresh-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7a9 9 0 0 0-15.2-2L2 8m0 0V3m0 5h5m-3 9a9 9 0 0 0 15.2 2L22 16m0 0v5m0-5h-5"/></svg><time id="updated" class="updated"></time></span></div>
         <label class="sort"><svg class="icon sort-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16l4 4 4-4M7 20V4M11 4h10M11 8h7M11 12h4"/></svg><span id="sort-label" aria-hidden="true">Сначала новые</span><svg class="icon sort-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><select id="sort" aria-label="Порядок событий"><option value="recent" selected>Сначала новые</option><option value="popular">Сначала популярное</option></select></label>
       </div>
-      <div id="events" aria-busy="true"><p class="notice">Загружаем афишу…</p></div><footer><p id="launch-notice" hidden>Для статистики открытий сохраняются ID, имя профиля Telegram, имя пользователя и время запуска.</p></footer>
+      <div id="events" aria-busy="true"><p class="notice">Загружаем афишу…</p></div><footer><p id="launch-notice" hidden>Для статистики открытий сохраняются ID, имя профиля Telegram, имя пользователя и время запуска.</p><p>Обезличенная статистика посещений — Cloudflare Web Analytics.</p></footer>
     </main>
   </div>
   <dialog id="calendar" aria-labelledby="calendar-title">
@@ -55,4 +55,6 @@
     </div>
   </dialog>
   <noscript>Для поиска и выбора даты включите JavaScript. <a href="https://t.me/afisha_shanghai">Читать канал афиши</a></noscript>
+  <!-- Cloudflare Web Analytics: optional, non-blocking -->
+  <script type="module" async referrerpolicy="no-referrer" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"12bc1a26e33e4563ac5bc9f1fab79498"}'></script>
 </body></html>
