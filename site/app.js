@@ -255,6 +255,7 @@ function render() {
     if (day) found.push({event,day});
   }
   const sort = $('sort').value;
+  $('sort-label').textContent = $('sort').selectedOptions[0].textContent;
   found.sort((a,b) => (sort === 'popular' ? popularity(b.event)-popularity(a.event) : 0)
     || b.event.postId-a.event.postId);
   const plural = new Intl.PluralRules('ru').select(found.length);
@@ -281,18 +282,21 @@ async function load() {
     categoryStart = undefined;
     const updated = new Date(data.updatedAt);
     if (Number.isFinite(updated.getTime())) {
-      const date = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'long'}).format(updated);
+      const date = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'short'}).format(updated);
+      const fullDate = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'long'}).format(updated);
       const time = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(updated).replace(/^0/, '');
-      $('updated').textContent = 'Обновлено ' + date + ' в ' + time;
+      $('updated').textContent = date + ', ' + time;
       $('updated').dateTime = updated.toISOString();
-      $('updated').hidden = false;
+      $('update-stamp').title = 'Обновлено ' + fullDate + ' в ' + time;
+      $('updated').setAttribute('aria-label', $('update-stamp').title);
+      $('update-stamp').hidden = false;
     } else {
-      $('updated').hidden = true;
+      $('update-stamp').hidden = true;
     }
     loaded = true; render();
   } catch {
     $('count').textContent = 'События';
-    $('updated').hidden = true;
+    $('update-stamp').hidden = true;
     $('events').replaceChildren(empty('Афиша не загрузилась','Проверьте соединение и попробуйте ещё раз.','Повторить',load));
   } finally { $('events').setAttribute('aria-busy','false'); }
 }

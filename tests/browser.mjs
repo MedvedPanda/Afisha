@@ -32,7 +32,7 @@ try {
   assert.equal(await cards.count(),expected.length);
   assert.equal(await page.locator('#sort').inputValue(),'recent');
   assert.equal(await page.locator('#sort option:checked').textContent(),'Сначала новые');
-  assert.deepEqual(await page.locator('#sort option').evaluateAll(options=>options.map(o=>o.value)),['recent','popular']);
+  assert.deepEqual(await page.locator('#sort option').evaluateAll(options=>options.map(o=>[o.value,o.textContent])),[['recent','Сначала новые'],['popular','Сначала популярное']]);
   const recent=[...expected].sort((a,b)=>b.postId-a.postId);
   assert.deepEqual(await cards.locator('h2').allTextContents(),recent.map(e=>e.title));
   const score=e=>e.reactions ?? -1;
@@ -43,9 +43,11 @@ try {
   assert(await page.locator('#updated').isVisible());
   const timestamp = new Date(data.updatedAt);
   assert.equal(await page.locator('#updated').getAttribute('datetime'),timestamp.toISOString());
-  const updateDay = timestamp.toLocaleDateString('ru',{timeZone:'Asia/Shanghai',day:'numeric',month:'long'});
+  const updateDay = timestamp.toLocaleDateString('ru',{timeZone:'Asia/Shanghai',day:'numeric',month:'short'});
   const clock = timestamp.toLocaleTimeString('ru',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).replace(/^0/,'');
-  assert.equal(await page.locator('#updated').textContent(),'Обновлено '+updateDay+' в '+clock);
+  assert.equal(await page.locator('#updated').textContent(),updateDay+', '+clock);
+  assert.equal(await page.locator('.list-head .refresh-icon').count(),1);
+  assert.equal(await page.locator('.list-head .sort-icon').count(),1);
   const hrefs = await cards.locator('.post-link').evaluateAll(a=>a.map(x=>x.href));
   for (const event of expected) {
     assert.equal(event.url,'https://t.me/afisha_shanghai/'+event.postId);
@@ -146,6 +148,7 @@ try {
   assert.deepEqual(await selectedDays(),[await dateAt(0),await dateAt(1)]);
   await page.locator('#calendar-reset').click();
   await page.selectOption('#sort','popular');
+  assert.equal(await page.locator('#sort-label').textContent(),'Сначала популярное');
   assert.deepEqual(await cards.locator('h2').allTextContents(),popular.map(e=>e.title));
   await page.selectOption('#sort','recent');
   assert.deepEqual(await cards.locator('h2').allTextContents(),recent.map(e=>e.title));
@@ -161,15 +164,20 @@ try {
   await page.evaluate(()=>document.fonts.ready); await shot('mobile');
   await page.locator('#calendar-open').click(); await shot('calendar'); await page.keyboard.press('Escape');
   await page.emulateMedia({colorScheme:'dark'}); await page.waitForSelector('html[data-theme=dark]'); await shot('dark');
-  for (const width of [320,768,1280]) {
+  for (const width of [320,390,768,1280]) {
     await page.setViewportSize({width,height:760});
     const overflow = await page.evaluate(()=>({width:innerWidth, measured:document.documentElement.scrollWidth,
       outside:[...document.querySelectorAll('body *')].filter(n=>n.getBoundingClientRect().right>innerWidth).slice(0,8).map(n=>[n.tagName,n.id,n.className])}));
     assert(overflow.measured<=width,JSON.stringify(overflow));
-    const summary=await page.locator('.list-summary').boundingBox();
-    const updated=await page.locator('#updated').boundingBox();
-    const sorter=await page.locator('.sort').boundingBox();
-    assert(updated && updated.x>=summary.x-1 && updated.x+updated.width<=sorter.x+1);
+    for (const option of ['recent','popular']) {
+      await page.selectOption('#sort',option);
+      const [count,updated,sorter,head] = await Promise.all(['#count','#update-stamp','.sort','.list-head'].map(selector=>page.locator(selector).boundingBox()));
+      assert(count && updated && sorter && head);
+      assert(count.x+count.width<=updated.x+1 && updated.x+updated.width<=sorter.x+1 && sorter.x+sorter.width<=head.x+head.width+1,JSON.stringify({width,option,count,updated,sorter,head}));
+      assert(Math.abs(count.y+count.height/2-updated.y-updated.height/2)<=2);
+      assert(Math.abs(count.y+count.height/2-sorter.y-sorter.height/2)<=2);
+    }
+    await page.selectOption('#sort','recent');
     await page.locator('#calendar-open').click();
     const r=await page.locator('#calendar').boundingBox();
     assert(r.x>=0 && r.x+r.width<=width && r.y>=0 && r.y+r.height<=760);
