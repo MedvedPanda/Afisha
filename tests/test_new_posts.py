@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 import sys
 import unittest
@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from build import collect
-from check_posts import needs_update
+from check_posts import needs_update, confirmed_status
 
 
 class NewPosts(unittest.TestCase):
@@ -19,6 +19,14 @@ class NewPosts(unittest.TestCase):
             needs_update(102, {"sourceLatestPostId": "101"})
         with self.assertRaises(ValueError):
             needs_update(0, {})
+
+    def test_status_only_confirms_exact_published_head(self):
+        checked = datetime(2026, 12, 6, 9, 0, tzinfo=timezone.utc)
+        self.assertEqual(confirmed_status(102, {"sourceLatestPostId": 102}, checked),
+                         {"checkedAt": "2026-12-06T09:00:00+00:00", "latestPostId": 102})
+        self.assertIsNone(confirmed_status(103, {"sourceLatestPostId": 102}, checked))
+        self.assertIsNone(confirmed_status(101, {"sourceLatestPostId": 102}, checked))
+        self.assertIsNone(confirmed_status(102, {}, checked))
 
     def test_watermark_includes_non_event_posts(self):
         today = date(2026, 12, 6)

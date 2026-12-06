@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
-      contents: read
+      contents: write
       actions: write
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,17 @@ jobs:
           PAGES_OWNER: ${{ github.repository_owner }}
           REPOSITORY: ${{ github.event.repository.name }}
         run: |
-          python scripts/check_posts.py --catalog-url "https://${PAGES_OWNER,,}.github.io/${REPOSITORY}/events.json" --github-output "$GITHUB_OUTPUT"
+          python scripts/check_posts.py --catalog-url "https://${PAGES_OWNER,,}.github.io/${REPOSITORY}/events.json" --github-output "$GITHUB_OUTPUT" --status-file "$RUNNER_TEMP/status.json"
+      - name: Record successful freshness check without a deploy
+        if: steps.source.outputs.confirmed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/contents/status.json"
+          sha=$(gh api "$endpoint?ref=status" --jq .sha)
+          content=$(base64 -w0 "$RUNNER_TEMP/status.json")
+          gh api --method PUT "$endpoint" -f branch=status -f message="Record channel freshness check" -f sha="$sha" -f content="$content" --silent
       - name: Request a full update if no build is active
         if: steps.source.outputs.changed == 'true'
         env:

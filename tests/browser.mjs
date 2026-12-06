@@ -8,12 +8,19 @@ const {chromium,webkit,devices} = await import(process.env.PLAYWRIGHT_MODULE ? p
 const root = resolve(process.argv[2] || 'dist');
 const data = JSON.parse(await readFile(resolve(root,'events.json'),'utf8'));
 const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.webp':'image/webp','.woff2':'font/woff2'};
+let statusFixture = null;
 const server = createServer(async (req,res) => {
   const path = new URL(req.url,'http://localhost').pathname.replace(/^\/MedvedPandaAfisha\//,'');
+  if (path === 'status.json') {
+    if (statusFixture) res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(statusFixture));
+    else res.writeHead(404).end();
+    return;
+  }
   const file = resolve(root,path || 'index.html');
   try {
     assert(file.startsWith(root + sep));
-    const body = await readFile(file);
+    let body = await readFile(file);
+    if (file === resolve(root,'index.html')) body = body.toString('utf8').replace(/name="status-url" content="[^"]*"/,'name="status-url" content="./status.json"');
     res.writeHead(200,{'content-type':mime[extname(file)] || 'application/octet-stream'}).end(body);
   } catch {res.writeHead(404).end();}
 });
@@ -48,6 +55,23 @@ try {
   assert.equal(await page.locator('#updated').textContent(),updateDay+', '+clock);
   assert.equal(await page.locator('.list-head .refresh-icon').count(),1);
   assert.equal(await page.locator('.list-head .sort-icon').count(),1);
+  if (Number.isSafeInteger(data.sourceLatestPostId)) {
+    const statusPage = await browser.newPage();
+    const later = new Date(timestamp.getTime()+60000).toISOString();
+    statusFixture = {checkedAt:later,latestPostId:data.sourceLatestPostId};
+    await statusPage.goto(url);
+    await statusPage.waitForFunction(value=>document.getElementById('updated').dateTime===value,later);
+    assert.match(await statusPage.locator('#update-stamp').getAttribute('title'),/^Проверено /);
+    statusFixture = {checkedAt:later,latestPostId:data.sourceLatestPostId+1};
+    const mismatch = statusPage.waitForResponse(r=>r.url().includes('/status.json'));
+    await statusPage.reload();
+    await mismatch;
+    await statusPage.waitForSelector('#events[aria-busy=false]');
+    assert.equal(await statusPage.locator('#updated').getAttribute('datetime'),timestamp.toISOString());
+    assert.match(await statusPage.locator('#update-stamp').getAttribute('title'),/^Обновлено /);
+    await statusPage.close();
+    statusFixture = null;
+  }
   const hrefs = await cards.locator('.post-link').evaluateAll(a=>a.map(x=>x.href));
   for (const event of expected) {
     assert.equal(event.url,'https://t.me/afisha_shanghai/'+event.postId);

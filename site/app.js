@@ -300,6 +300,44 @@ function render() {
     expandHeader();
   }
 }
+function renderUpdateStamp(value, checked = false) {
+  const updated = new Date(value);
+  if (Number.isFinite(updated.getTime())) {
+    const date = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'short'}).format(updated);
+    const fullDate = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'long'}).format(updated);
+    const time = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(updated).replace(/^0/, '');
+    $('updated').textContent = date + ', ' + time;
+    $('updated').dateTime = updated.toISOString();
+    $('update-stamp').title = (checked ? 'Проверено ' : 'Обновлено ') + fullDate + ' в ' + time;
+    $('updated').setAttribute('aria-label', $('update-stamp').title);
+    $('update-stamp').hidden = false;
+  } else {
+    $('update-stamp').hidden = true;
+  }
+}
+async function refreshStatus(data) {
+  const url = document.querySelector('meta[name="status-url"]')?.content;
+  if (!url || !Number.isSafeInteger(data.sourceLatestPostId) || data.sourceLatestPostId <= 0) return;
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),3500);
+  try {
+    const endpoint = new URL(url, document.baseURI);
+    // Reuse a CDN cache key within each five-minute window.
+    endpoint.searchParams.set('v', String(Math.floor(Date.now()/300000)));
+    const response = await fetch(endpoint.href, {cache:'no-cache',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+    if (!response.ok) return;
+    const status = await response.json();
+    if (!status || status.latestPostId !== data.sourceLatestPostId || typeof status.checkedAt !== 'string') return;
+    const checked = Date.parse(status.checkedAt), built = Date.parse(data.updatedAt);
+    if (Number.isFinite(checked) && Number.isFinite(built) && checked > built && catalog === data.events) {
+      renderUpdateStamp(status.checkedAt,true);
+    }
+  } catch {
+    // Optional metadata must never prevent opening the catalog.
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function load() {
   $('events').setAttribute('aria-busy','true');
   try {
@@ -312,19 +350,8 @@ async function load() {
       if (event.category === 'Маркеты') event.category = 'Ярмарки';
     }
     categoryStart = undefined;
-    const updated = new Date(data.updatedAt);
-    if (Number.isFinite(updated.getTime())) {
-      const date = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'short'}).format(updated);
-      const fullDate = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'long'}).format(updated);
-      const time = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(updated).replace(/^0/, '');
-      $('updated').textContent = date + ', ' + time;
-      $('updated').dateTime = updated.toISOString();
-      $('update-stamp').title = 'Обновлено ' + fullDate + ' в ' + time;
-      $('updated').setAttribute('aria-label', $('update-stamp').title);
-      $('update-stamp').hidden = false;
-    } else {
-      $('update-stamp').hidden = true;
-    }
+    renderUpdateStamp(data.updatedAt);
+    void refreshStatus(data);
     loaded = true; render();
   } catch {
     $('count').textContent = 'События';

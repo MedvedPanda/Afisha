@@ -252,6 +252,11 @@ def build(out, prior=None, cache=None):
     for asset in ("app.js", "style.css"):
         version = sha256((out / asset).read_bytes()).hexdigest()[:12]
         page = page.replace(f'"./{asset}"', f'"./{asset}?v={version}"')
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+        status_url = f"https://raw.githubusercontent.com/{repository}/status/status.json"
+        page = page.replace('name="status-url" content=""',
+                            f'name="status-url" content="{escape(status_url, quote=True)}"')
     endpoint = os.environ.get("LAUNCH_ENDPOINT", "").strip()
     if endpoint:
         address = urlparse(endpoint)

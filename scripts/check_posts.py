@@ -1,5 +1,6 @@
 """Compare the channel head with the last successfully published catalog."""
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import time
@@ -20,6 +21,16 @@ def needs_update(latest, catalog):
     return latest > previous
 
 
+def confirmed_status(latest, catalog, checked_at):
+    # Only an exact match confirms that the published catalog is current.
+    if type(latest) is not int or latest <= 0:
+        return None
+    previous = catalog.get("sourceLatestPostId")
+    if type(previous) is not int or latest != previous:
+        return None
+    return {"checkedAt": checked_at.isoformat(timespec="seconds"), "latestPostId": latest}
+
+
 def read_catalog(url):
     parts = urlsplit(url)
     # The Pages CDN can serve an older catalog under its normal URL.
@@ -37,13 +48,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--catalog-url", required=True)
     parser.add_argument("--github-output", type=Path, required=True)
+    parser.add_argument("--status-file", type=Path, required=True)
     args = parser.parse_args()
     catalog = read_catalog(args.catalog_url)
     latest = max(parse_page(read_url(f"https://t.me/s/{CHANNEL}", attempts=2, timeout=20)))
     changed = needs_update(latest, catalog)
     print(f"Published source head: {catalog.get('sourceLatestPostId')}; channel head: {latest}; update: {changed}")
+    status = confirmed_status(latest, catalog, datetime.now(timezone.utc))
+    if status is not None:
+        args.status_file.write_text(json.dumps(status, separators=(",", ":")) + "\n", encoding="utf-8")
     with args.github_output.open("a", encoding="utf-8") as out:
         out.write(f"changed={str(changed).lower()}\n")
+        out.write(f"confirmed={str(status is not None).lower()}\n")
 
 
 if __name__ == "__main__":
