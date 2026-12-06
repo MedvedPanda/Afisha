@@ -4,8 +4,11 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '0 1,13 * * *'
-    - cron: '2,17,32,47 * * * *'
+    # Shanghai (UTC+8): full builds at 11:00 and 19:00.
+    - cron: '0 3,11 * * *'
+    # Half-hour checks 10:00–21:00, excluding the two full-build slots.
+    - cron: '0 2,4-10,12,13 * * *'
+    - cron: '30 2-12 * * *'
 
 permissions:
   contents: read
@@ -15,7 +18,7 @@ concurrency:
 jobs:
   check:
     # Run on pushes too, so the check and status writer are tested in CI.
-    if: github.event_name != 'schedule' || github.event.schedule == '2,17,32,47 * * * *'
+    if: github.event_name != 'schedule' || github.event.schedule != '0 3,11 * * *'
     outputs:
       changed: ${{ steps.source.outputs.changed }}
     runs-on: ubuntu-slim
@@ -50,7 +53,7 @@ jobs:
           gh api --method PUT "$endpoint" -f branch=status -f message="Record channel freshness check" -f sha="$sha" -f content="$content" --silent
   build:
     needs: check
-    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.event.schedule == '0 1,13 * * *' || (needs.check.result == 'success' && needs.check.outputs.changed == 'true')) }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.event.schedule == '0 3,11 * * *' || (needs.check.result == 'success' && needs.check.outputs.changed == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
