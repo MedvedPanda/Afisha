@@ -80,7 +80,8 @@ jobs:
           TENCENT_MAP_REFERER: ${{ vars.TENCENT_MAP_REFERER }}
         shell: bash
         run: |
-          status=$(curl -sSL --retry 3 --max-time 35 -o "$RUNNER_TEMP/prior.json" -w '%{http_code}' https://enamin33.github.io/MedvedPandaAfisha/events.json)
+          catalog_url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/events.json"
+          status=$(curl -sSL --retry 3 --max-time 35 -o "$RUNNER_TEMP/prior.json" -w '%{http_code}' "$catalog_url")
           case "$status" in
             200) python scripts/build.py --prior "$RUNNER_TEMP/prior.json" ;;
             404) python scripts/build.py ;;
