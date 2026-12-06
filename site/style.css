@@ -71,9 +71,11 @@ select { appearance: none; min-width: 0; max-width: 100%; border: 0; background:
 select option { color: var(--ink); background: var(--panel) }
 .sort { position: relative }
 .sort > .icon { width: 12px; height: 12px; position: absolute; right: 6px; pointer-events: none }
-.list-head { gap: 5px; padding-block: 4px }
-.result { gap: 6px; flex-wrap: wrap; font-size: 13px; font-weight: 700 }
-.sort { font-size: 12px; color: var(--muted); flex: none }
+.list-head { gap: 8px; padding-block: 6px; align-items: flex-start }
+.list-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; flex: 1; padding-block: 3px }
+.result { font-size: 13px; font-weight: 700; white-space: nowrap }
+.updated { font-size: 11px; font-weight: 400; color: var(--muted); line-height: 1.35; max-width: 100% }
+.sort { font-size: 12px; color: var(--muted); flex: none; max-width: 54% }
 .sort select { padding: 4px 20px 4px 2px }
 main { min-height: 0; min-width: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; touch-action: pan-y pinch-zoom; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-top: 0 }
 #events { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px }

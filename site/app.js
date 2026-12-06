@@ -256,8 +256,9 @@ function render() {
   }
   const sort = $('sort').value;
   found.sort((a,b) => (sort === 'popular' ? popularity(b.event)-popularity(a.event) : 0)
-    || (sort === 'date' ? a.day.localeCompare(b.day) : 0) || b.event.postId-a.event.postId);
-  $('count').textContent = 'События · ' + found.length;
+    || b.event.postId-a.event.postId);
+  const plural = new Intl.PluralRules('ru').select(found.length);
+  $('count').textContent = found.length + ' ' + ({one:'событие',few:'события',many:'событий',other:'события'}[plural]);
   $('categories').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.category === category)));
   $('events').replaceChildren(...(found.length ? found.map(({event},i) => card(event,i,currentDay)) :
     [empty('Событий не найдено','Попробуйте другую дату, категорию или запрос.','Сбросить фильтры',reset)]));
@@ -278,10 +279,20 @@ async function load() {
       if (event.category === 'Маркеты') event.category = 'Ярмарки';
     }
     categoryStart = undefined;
-    $('updated').textContent = 'Обновлено ' + new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).format(new Date(data.updatedAt)) + ' · время Шанхая';
+    const updated = new Date(data.updatedAt);
+    if (Number.isFinite(updated.getTime())) {
+      const date = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',day:'numeric',month:'long'}).format(updated);
+      const time = new Intl.DateTimeFormat('ru', {timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(updated).replace(/^0/, '');
+      $('updated').textContent = 'Обновлено ' + date + ' в ' + time;
+      $('updated').dateTime = updated.toISOString();
+      $('updated').hidden = false;
+    } else {
+      $('updated').hidden = true;
+    }
     loaded = true; render();
   } catch {
     $('count').textContent = 'События';
+    $('updated').hidden = true;
     $('events').replaceChildren(empty('Афиша не загрузилась','Проверьте соединение и попробуйте ещё раз.','Повторить',load));
   } finally { $('events').setAttribute('aria-busy','false'); }
 }

@@ -30,10 +30,10 @@
     </header>
     <main id="feed" tabindex="0" aria-label="Список мероприятий">
       <div class="list-head">
-        <span id="count" class="result" aria-live="polite">События</span>
-        <label class="sort"><select id="sort" aria-label="Порядок событий"><option value="popular" selected>По количеству лайков</option><option value="recent">Сначала новые</option><option value="date">По дате события</option></select><i data-icon="chevron-down"></i></label>
+        <div class="list-summary"><span id="count" class="result" aria-live="polite">События</span><time id="updated" class="updated" hidden></time></div>
+        <label class="sort"><select id="sort" aria-label="Порядок событий"><option value="recent" selected>Сначала новые</option><option value="popular">По количеству лайков</option></select><i data-icon="chevron-down"></i></label>
       </div>
-      <div id="events" aria-busy="true"><p class="notice">Загружаем афишу…</p></div><footer><span id="updated"></span><p id="launch-notice" hidden>Для статистики открытий сохраняются ID, имя профиля Telegram, имя пользователя и время запуска.</p></footer>
+      <div id="events" aria-busy="true"><p class="notice">Загружаем афишу…</p></div><footer><p id="launch-notice" hidden>Для статистики открытий сохраняются ID, имя профиля Telegram, имя пользователя и время запуска.</p></footer>
     </main>
   </div>
   <dialog id="calendar" aria-labelledby="calendar-title">

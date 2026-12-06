@@ -30,11 +30,22 @@ try {
   const cards = page.locator('.card');
   const expected = data.events.filter(e=>nextDay(e,today()));
   assert.equal(await cards.count(),expected.length);
-  assert.equal(await page.locator('#sort').inputValue(),'popular');
-  assert.equal(await page.locator('#sort option:checked').textContent(),'По количеству лайков');
+  assert.equal(await page.locator('#sort').inputValue(),'recent');
+  assert.equal(await page.locator('#sort option:checked').textContent(),'Сначала новые');
+  assert.deepEqual(await page.locator('#sort option').evaluateAll(options=>options.map(o=>o.value)),['recent','popular']);
+  const recent=[...expected].sort((a,b)=>b.postId-a.postId);
+  assert.deepEqual(await cards.locator('h2').allTextContents(),recent.map(e=>e.title));
   const score=e=>e.reactions ?? -1;
   const popular=[...expected].sort((a,b)=>score(b)-score(a)||b.postId-a.postId);
-  assert.deepEqual(await cards.locator('h2').allTextContents(),popular.map(e=>e.title));
+  const countWord = {one:'событие',few:'события',many:'событий',other:'события'}[new Intl.PluralRules('ru').select(expected.length)];
+  assert.equal(await page.locator('#count').textContent(),expected.length+' '+countWord);
+  assert.equal(await page.locator('.list-head #updated').count(),1);
+  assert(await page.locator('#updated').isVisible());
+  const timestamp = new Date(data.updatedAt);
+  assert.equal(await page.locator('#updated').getAttribute('datetime'),timestamp.toISOString());
+  const updateDay = timestamp.toLocaleDateString('ru',{timeZone:'Asia/Shanghai',day:'numeric',month:'long'});
+  const clock = timestamp.toLocaleTimeString('ru',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).replace(/^0/,'');
+  assert.equal(await page.locator('#updated').textContent(),'Обновлено '+updateDay+' в '+clock);
   const hrefs = await cards.locator('.post-link').evaluateAll(a=>a.map(x=>x.href));
   for (const event of expected) {
     assert.equal(event.url,'https://t.me/afisha_shanghai/'+event.postId);
@@ -134,10 +145,10 @@ try {
   assert.equal((await dateAt(0)).slice(0,7),startDay.slice(0,7));
   assert.deepEqual(await selectedDays(),[await dateAt(0),await dateAt(1)]);
   await page.locator('#calendar-reset').click();
-  await page.selectOption('#sort','date');
-  const expectedOrder = expected.sort((a,b)=>nextDay(a,today()).localeCompare(nextDay(b,today())) || b.postId-a.postId);
-  assert.deepEqual(await cards.locator('h2').allTextContents(),expectedOrder.map(e=>e.title));
+  await page.selectOption('#sort','popular');
+  assert.deepEqual(await cards.locator('h2').allTextContents(),popular.map(e=>e.title));
   await page.selectOption('#sort','recent');
+  assert.deepEqual(await cards.locator('h2').allTextContents(),recent.map(e=>e.title));
   const past = data.events.find(e=>e.spans.every(([,last])=>last < today()));
   if (past) {
     await page.locator('#search').fill(past.title);
@@ -155,6 +166,10 @@ try {
     const overflow = await page.evaluate(()=>({width:innerWidth, measured:document.documentElement.scrollWidth,
       outside:[...document.querySelectorAll('body *')].filter(n=>n.getBoundingClientRect().right>innerWidth).slice(0,8).map(n=>[n.tagName,n.id,n.className])}));
     assert(overflow.measured<=width,JSON.stringify(overflow));
+    const summary=await page.locator('.list-summary').boundingBox();
+    const updated=await page.locator('#updated').boundingBox();
+    const sorter=await page.locator('.sort').boundingBox();
+    assert(updated && updated.x>=summary.x-1 && updated.x+updated.width<=sorter.x+1);
     await page.locator('#calendar-open').click();
     const r=await page.locator('#calendar').boundingBox();
     assert(r.x>=0 && r.x+r.width<=width && r.y>=0 && r.y+r.height<=760);
