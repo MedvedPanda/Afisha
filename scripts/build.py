@@ -199,6 +199,7 @@ def collect(today, prior, cache=None):
     retained = {e["postId"] for e in prior if any(end >= today.isoformat() for _, end in e["spans"])}
     seen, events, cursor = set(), [], None
     counts = Counter()
+    source_latest_post_id = None
 
     def ingest(posts):
         for pid, post in posts.items():
@@ -216,6 +217,8 @@ def collect(today, prior, cache=None):
         suffix = f"?before={cursor}" if cursor else ""
         raw = local.read_bytes() if local and local.exists() else read_url(f"https://t.me/s/{CHANNEL}{suffix}")
         posts = parse_page(raw)
+        if cursor is None:
+            source_latest_post_id = max(posts)
         ingest(posts)
         oldest = min(posts)
         reached = min(post[0] for post in posts.values())
@@ -232,12 +235,12 @@ def collect(today, prior, cache=None):
     if not counts["dated"]:
         raise RuntimeError("No verified dated posts. Inspect source markup before replacing live data.")
     print(f"Read through {reached}. {len(seen)} posts checked, {counts['dated']} with supported schedules, {len(events)} cards including archive.")
-    return events
+    return events, source_latest_post_id
 
 
 def build(out, prior=None, cache=None):
     now = datetime.now(SHANGHAI)
-    events = collect(now.date(), prior or [], cache)
+    events, source_latest_post_id = collect(now.date(), prior or [], cache)
     add_comments(events, prior or [])
     shutil.copytree(ROOT / "site", out, dirs_exist_ok=True)
     maps_version = sha256((out / "map-links.js").read_bytes()).hexdigest()[:12]
@@ -280,7 +283,7 @@ def build(out, prior=None, cache=None):
 
     with ThreadPoolExecutor(5) as pool:
         list(pool.map(thumbnail, events))
-    catalog = dict(updatedAt=now.isoformat(timespec="seconds"), events=events)
+    catalog = dict(updatedAt=now.isoformat(timespec="seconds"), sourceLatestPostId=source_latest_post_id, events=events)
     (out / "events.json").write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), "utf-8")
     print(f"Built {out} with {len(events)} verified photos.")
 
