@@ -198,7 +198,7 @@ try {
     const venue = page.locator('.venue').first();
     if (await venue.count()) {
       const address=await venue.innerText();
-      assert.deepEqual(await page.locator('#maps .map-options a').evaluateAll(links=>links.map(link=>link.id)),['amap','baidu-map','apple-map']);
+      assert.deepEqual(await page.locator('#maps .map-options a').evaluateAll(links=>links.map(link=>link.id)),['amap','baidu-map','apple-map','didi']);
       for (const [id,host,param] of [['amap','uri.amap.com','keyword'],['baidu-map','api.map.baidu.com','query'],['apple-map','maps.apple.com','destination']]) {
         const postsBefore=await page.evaluate(()=>window.bridgeEvents.filter(([k])=>k==='web_app_open_tg_link').length);
         await venue.click();
@@ -227,6 +227,29 @@ try {
         assert(await page.evaluate(u=>window.bridgeEvents.some(([k,v])=>k==='web_app_open_link' && JSON.parse(v).url===u),launch.href));
         assert.equal(await page.evaluate(()=>window.bridgeEvents.filter(([k])=>k==='web_app_open_tg_link').length),postsBefore);
       }
+      await page.evaluate(()=>{
+        window.copiedAddress = '';
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.copiedAddress=value;}}});
+        document.execCommand = ()=>false;
+      });
+      await venue.click();
+      await page.locator('#copy-address').click();
+      await page.waitForFunction(()=>document.getElementById('copy-status').textContent==='Адрес скопирован');
+      assert.equal(await page.evaluate(()=>window.copiedAddress),address);
+      await page.evaluate(()=>{window.copiedAddress='';});
+      await page.locator('#didi').click();
+      await page.waitForFunction(()=>window.bridgeEvents.some(([k,v])=>k==='web_app_open_link' && JSON.parse(v).url.includes('/didi.html#')));
+      const taxiUrl = new URL(await page.evaluate(()=>JSON.parse(window.bridgeEvents.filter(([k])=>k==='web_app_open_link').at(-1)[1]).url));
+      assert.equal(taxiUrl.origin+taxiUrl.pathname,url+'didi.html');
+      assert.equal(new URLSearchParams(taxiUrl.hash.slice(1)).get('venue'),address);
+      assert.equal(new URLSearchParams(taxiUrl.hash.slice(1)).get('copied'),'1');
+      assert.equal(await page.evaluate(()=>window.copiedAddress),address);
+      const taxiPage=await browser.newPage();
+      await taxiPage.goto(taxiUrl.href);
+      assert.equal(await taxiPage.locator('#venue').innerText(),address);
+      assert.equal(await taxiPage.locator('#native').getAttribute('href'),'diditaxi://');
+      await taxiPage.close();
+      await page.locator('#maps-close').click();
       const venues=page.locator('.venue'), addresses=await venues.allTextContents();
       const second=addresses.findIndex(a=>a!==address);
       if (second>=0) {

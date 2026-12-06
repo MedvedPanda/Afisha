@@ -1,5 +1,6 @@
 import {dateLabel, key, nextDay, shift, today, utc, weekday} from './dates.js';
 import {mapUrls, mobileMapPlatform} from './map-links.js';
+import {copyText, selectText} from './clipboard.js';
 
 const $ = id => document.getElementById(id);
 function el(tag, cls, text) {
@@ -153,9 +154,17 @@ function meta(name, text) {
 }
 function showMaps(venue) {
   $('map-address').textContent = venue;
+  $('copy-status').hidden = true;
+  $('copy-status').textContent = '';
   const platform = mobileMapPlatform(tg?.platform);
   for (const link of $('maps').querySelectorAll('.map-options a')) {
     const provider = link.id;
+    if (provider === 'didi') {
+      const launch = new URL('./didi.html',document.baseURI);
+      launch.hash = new URLSearchParams({venue,platform});
+      link.href = launch.href;
+      continue;
+    }
     const urls = mapUrls(provider,venue,platform);
     if (platform && urls.app) {
       // Telegram opens HTTPS externally. The landing page can request the native app.
@@ -168,10 +177,33 @@ function showMaps(venue) {
   }
   $('maps').showModal();
 }
+async function copyVenue() {
+  const address = $('map-address');
+  const copied = await copyText(address.textContent,$('maps'));
+  if (!copied) selectText(address);
+  $('copy-status').textContent = copied ? 'Адрес скопирован' : 'Скопируйте выделенный адрес вручную';
+  $('copy-status').hidden = false;
+  return copied;
+}
+$('copy-address').onclick = () => { void copyVenue(); };
 $('maps-close').onclick = () => $('maps').close();
-$('maps').addEventListener('click', event => {
+$('maps').addEventListener('click', async event => {
   const link = event.target.closest('.map-options a');
   if (link) {
+    if (link.id === 'didi') {
+      event.preventDefault();
+      const launch = new URL(link.href);
+      const copied = await copyVenue();
+      const params = new URLSearchParams(launch.hash.slice(1));
+      params.set('copied',copied ? '1' : '0');
+      launch.hash = params;
+      if (embedded && tg.isVersionAtLeast('6.1')) {
+        try { tg.openLink(launch.href); } catch { location.assign(launch.href); }
+      } else {
+        location.assign(launch.href);
+      }
+      return;
+    }
     if (embedded && tg.isVersionAtLeast('6.1')) {
       event.preventDefault();
       tg.openLink(link.href);

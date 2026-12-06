@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>DiDi — адрес мероприятия</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <style>
+    :root{color-scheme:light dark;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    body{margin:0;padding:clamp(28px,12vh,100px) 20px;background:#f4f7fb;color:#1b2b40}
+    main{box-sizing:border-box;max-width:380px;margin:auto;padding:24px;background:white;border-radius:18px}
+    h1{font-size:22px;margin:10px 0 4px}p{margin:0 0 14px;overflow-wrap:anywhere}
+    #venue{user-select:text;-webkit-user-select:text;font-weight:600}
+    a,button{color:#2568ac}button{font:inherit;background:transparent;border:1px solid currentColor;border-radius:10px;padding:9px 12px;cursor:pointer;width:100%}
+    #native{display:block;text-align:center;border-radius:10px;background:#ed7100;color:white;padding:11px;text-decoration:none;font-weight:600;margin:12px 0}
+    [hidden]{display:none!important}
+    @media(prefers-color-scheme:dark){body{background:#101a26;color:#edf4fa}main{background:#192738}a,button{color:#8dc8ff}}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>DiDi</h1>
+    <p id="venue">Адрес мероприятия</p>
+    <p id="status" role="status">Скопируйте адрес и вставьте в поле назначения в DiDi.</p>
+    <button id="copy" type="button" hidden>Скопировать адрес</button>
+    <a id="native" href="diditaxi://" hidden>Открыть DiDi</a>
+    <p id="hint" hidden>Если приложение не открылось, запустите его вручную. Вставьте адрес в поле назначения.</p>
+    <a href="./">Вернуться в афишу</a>
+  </main>
+  <script type="module">
+    import {copyText, selectText} from './clipboard.js';
+    import {mobileMapPlatform} from './map-links.js';
+    const params=new URLSearchParams(location.hash.slice(1));
+    const venue=params.get('venue')?.trim();
+    const address=document.getElementById('venue');
+    const status=document.getElementById('status');
+    if (venue) {
+      address.textContent=venue;
+      const copied=params.get('copied')==='1';
+      if(copied) status.textContent='Адрес скопирован. Вставьте его в поле назначения в DiDi.';
+      document.getElementById('copy').hidden=false;
+      document.getElementById('native').hidden=false;
+      document.getElementById('hint').hidden=false;
+      document.getElementById('copy').onclick=async()=>{
+        if(await copyText(venue)) status.textContent='Адрес скопирован.';
+        else {selectText(address);status.textContent='Скопируйте выделенный адрес вручную.';}
+      };
+      if(copied && (mobileMapPlatform() || ['ios','android'].includes(params.get('platform')))) {
+        setTimeout(()=>location.assign('diditaxi://'),0);
+      }
+    }
+  </script>
+</body>
+</html>
