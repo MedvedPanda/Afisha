@@ -12,12 +12,17 @@ from check_posts import needs_update, confirmed_status, missed_full_build
 class NewPosts(unittest.TestCase):
     def test_full_build_recovery_by_shanghai_slot(self):
         for checked, built, expected in [
-            ("2026-12-06T10:30:00Z","2026-12-06T11:00:01+08:00",False),
+            ("2026-12-06T10:30:00Z","2026-12-06T11:17:01+08:00",False),
             ("2026-12-06T11:30:00Z","2026-12-06T17:59:35+08:00",True),
-            ("2026-12-06T11:30:00Z","2026-12-06T19:00:00+08:00",False),
+            ("2026-12-06T11:30:00Z","2026-12-06T19:17:00+08:00",False),
             ("2026-12-07T02:00:00Z","2026-12-06T17:59:35+08:00",True),
-            ("2026-12-07T02:00:00Z","2026-12-06T19:01:00+08:00",False),
-            ("2026-12-07T03:00:00Z","2026-12-06T19:01:00+08:00",True),
+            ("2026-12-07T02:00:00Z","2026-12-06T19:18:00+08:00",False),
+            ("2026-12-07T03:17:00Z","2026-12-06T19:18:00+08:00",True),
+            ("2026-12-07T03:16:59Z","2026-12-06T19:18:00+08:00",False),
+            ("2026-12-06T11:16:59Z","2026-12-06T11:17:00+08:00",False),
+            ("2026-12-06T11:17:00Z","2026-12-06T11:17:00+08:00",True),
+            ("2026-12-06T11:17:00Z","2026-12-06T19:17:00+08:00",False),
+            ("2026-12-07T02:00:00Z","2026-12-06T19:16:59+08:00",True),
         ]:
             with self.subTest(checked=checked,built=built):
                 self.assertEqual(missed_full_build({"updatedAt":built},datetime.fromisoformat(checked)),expected)

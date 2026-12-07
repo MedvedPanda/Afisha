@@ -33,10 +33,14 @@ def confirmed_status(latest, catalog, checked_at):
 
 def missed_full_build(catalog, now):
     local = now.astimezone(SHANGHAI)
-    slot = local.replace(hour=19 if local.hour >= 19 or local.hour < 11 else 11,
-                         minute=0, second=0, microsecond=0)
-    if local.hour < 11:
-        slot -= timedelta(days=1)
+    morning = local.replace(hour=11, minute=17, second=0, microsecond=0)
+    evening = morning.replace(hour=19)
+    if local >= evening:
+        slot = evening
+    elif local >= morning:
+        slot = morning
+    else:
+        slot = evening - timedelta(days=1)
     try:
         built = datetime.fromisoformat(catalog["updatedAt"])
     except (KeyError, TypeError, ValueError):

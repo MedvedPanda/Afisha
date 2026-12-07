@@ -4,10 +4,10 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Shanghai (UTC+8): full builds at 11:00 and 19:00.
-    - cron: '0 3,11 * * *'
-    # Hourly checks at :00 from 10:00 through 21:00, except the two full builds.
-    - cron: '0 2,4-10,12,13 * * *'
+    # Shanghai (UTC+8): full builds at 11:17 and 19:17.
+    - cron: '17 3,11 * * *'
+    # Hourly checks at :17 from 10:17 through 21:17, except the two full builds.
+    - cron: '17 2,4-10,12,13 * * *'
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   check:
     # Run on pushes too, so the check and status writer are tested in CI.
-    if: github.event_name != 'schedule' || github.event.schedule != '0 3,11 * * *'
+    if: github.event_name != 'schedule' || github.event.schedule != '17 3,11 * * *'
     outputs:
       changed: ${{ steps.source.outputs.changed }}
       catch_up: ${{ steps.source.outputs.catch_up }}
@@ -53,7 +53,7 @@ jobs:
           gh api --method PUT "$endpoint" -f branch=status -f message="Record channel freshness check" -f sha="$sha" -f content="$content" --silent
   build:
     needs: check
-    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.event.schedule == '0 3,11 * * *' || (needs.check.result == 'success' && (needs.check.outputs.changed == 'true' || needs.check.outputs.catch_up == 'true'))) }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || github.event.schedule == '17 3,11 * * *' || (needs.check.result == 'success' && (needs.check.outputs.changed == 'true' || needs.check.outputs.catch_up == 'true'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
