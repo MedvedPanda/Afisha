@@ -44,16 +44,6 @@ tg?.onEvent('viewportChanged',viewport);
 theme();
 viewport();
 if (embedded) { tg.ready(); tg.expand(); }
-const launchEndpoint = document.querySelector('meta[name="launch-endpoint"]').content;
-if (embedded && launchEndpoint && tg.initData) {
-  const signed = new URLSearchParams(tg.initData);
-  if (signed.has('signature') && signed.has('user')) {
-    signed.delete('hash');
-    $('launch-notice').hidden = false;
-    fetch(launchEndpoint, {method:'POST', body:signed, credentials:'omit', redirect:'error',
-      referrerPolicy:'no-referrer', keepalive:true}).catch(()=>{});
-  }
-}
 document.addEventListener('click', event => {
   const link = event.target.closest('a');
   if (link && embedded && tg.isVersionAtLeast('6.1') && /^https:\/\/t\.me\/(?:afisha_shanghai(?:\/\d+)?|MedvedPandaNews)$/.test(link.href)) {

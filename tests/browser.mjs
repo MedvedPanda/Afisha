@@ -310,27 +310,17 @@ try {
   }
   await page.evaluate(()=>window.Telegram.WebView.receiveEvent('theme_changed',{theme_params:{bg_color:'#ffffff',text_color:'#000000'}}));
   await page.waitForSelector('html[data-theme=light]');
-  const previewEndpoint='https://collector.invalid/launch';
-  const payloads=[];
-  await page.route(previewEndpoint, async route=>{
-    payloads.push(route.request().postData());
-    await route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*'}});
-  });
-  await page.route(url, async route=>{
-    const index=await readFile(resolve(root,'index.html'),'utf8');
-    await route.fulfill({contentType:'text/html',body:index.replace(/name="launch-endpoint" content="[^"]*"/,'name="launch-endpoint" content="'+previewEndpoint+'"')});
-  });
-  const sampleInit=new URLSearchParams({auth_date:'1',user:'{"id":123,"first_name":"Test"}',signature:'fixture',hash:'unused'});
+  // Opening inside Telegram must not cause a user-data submission.
+  const posts = [];
+  page.on('request',request=>{if(request.method()==='POST') posts.push(request.url());});
   await page.goto('about:blank');
-  await page.goto(url+'#tgWebAppPlatform=android&tgWebAppVersion=8.0&tgWebAppData='+encodeURIComponent(sampleInit));
-  await page.waitForSelector('#launch-notice',{state:'attached'});
-  await page.waitForSelector('#launch-notice:not([hidden])',{state:'attached'});
+  const fixture = new URLSearchParams({auth_date:'1',user:'{"id":123}',signature:'fixture',hash:'unused'});
+  await page.goto(url+'#tgWebAppPlatform=android&tgWebAppVersion=8.0&tgWebAppData='+encodeURIComponent(fixture));
+  await page.waitForSelector('#events[aria-busy=false]');
   await page.locator('#search').fill('Шанхай');
   await page.locator('#calendar-open').click();
   await page.keyboard.press('Escape');
-  assert.equal(payloads.length,1);
-  assert.equal(new URLSearchParams(payloads[0]).get('signature'),'fixture');
-  assert.equal(new URLSearchParams(payloads[0]).has('hash'),false);
+  assert.deepEqual(posts,[],'Opening and using Afisha must not submit Telegram profile data');
   assert.deepEqual(errors,[]);
   if (process.env.CHECK_WEBKIT === 'true') {
     const safari=await webkit.launch();

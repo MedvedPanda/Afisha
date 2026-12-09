@@ -257,14 +257,6 @@ def build(out, prior=None, cache=None):
         status_url = f"https://raw.githubusercontent.com/{repository}/status/status.json"
         page = page.replace('name="status-url" content=""',
                             f'name="status-url" content="{escape(status_url, quote=True)}"')
-    endpoint = os.environ.get("LAUNCH_ENDPOINT", "").strip()
-    if endpoint:
-        address = urlparse(endpoint)
-        if (address.scheme != "https" or not address.hostname or address.username or address.password
-                or address.query or address.fragment or address.path != "/launch"):
-            raise ValueError("LAUNCH_ENDPOINT must be a public HTTPS URL ending in /launch")
-        page = page.replace('name="launch-endpoint" content=""',
-                            f'name="launch-endpoint" content="{escape(endpoint, quote=True)}"')
     index.write_text(page, "utf-8")
     tencent_referer = os.environ.get("TENCENT_MAP_REFERER", "").strip()
     if tencent_referer:
